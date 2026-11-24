@@ -1,50 +1,53 @@
 # Scope: what we build now
 
-Status: **agreed with the owner, 2026-11-24.** Changes only with his yes. New ideas go into `docs/IDEAS.md`.
+Status: **agreed**, 2026-11-24 (the owner confirmed the orchestrator's plan on 2026-11-25 after it differed from his first answers here; the plan below is the one that counts). Changes only with his yes. New ideas go into [IDEAS.md](IDEAS.md).
 
 ## Goal
 
-From the phone or the desktop, opened through the hub with its one sign-in: I give a site a name, put files into it (upload or a small editor), see a preview, and it is reachable under its own host name with a valid certificate, without touching the proxy by hand. Every site is a small static website: a name plus a folder of files.
+From the phone or the desktop, opened through the hub with its one sign-in: I give a site a name, put files into it (upload or a small editor), see a preview, and publish it. It is then reachable under its own host name with a valid certificate, without touching the proxy by hand. A site is a small static website: a name plus a folder of files.
 
-`pages` is a project of its own (not a feature of the proxy app). It works alone on its own port; the hub adds the sign-in, the proxy app adds route and certificate.
+`pages` is a project of its own, not a feature of the proxy app. It works alone on its own port; the hub adds the sign-in, the proxy app adds route and certificate.
 
 ## Facts from the neighbouring plans
 
-- **Proxy app (`caddy`):** the automatic route is its milestone 7, planned for version 1.1, after its switch from the old installation. Until then `pages` shows which route to add by hand. The old mini-site must live somewhere before that switch: in `pages` if it exists by then, otherwise as a tiny container.
-- **The proxy app's frame for such a request:** which domain, which name pattern, only to the app's own address, public or protected; each app has its own key. "Refused" is a normal state in `pages`.
-- **Family base:** one sign-in through the hub (OpenID Connect) makes the app's own session; two roles; `/api/about` is the self-description; the app keeps its own sign-in form too.
+- **Proxy app (`caddy`):** the automatic route is its milestone 7 (version 1.1, after its switch). Until then `pages` shows which route to add by hand. The old mini-site needs a home before that switch.
+- **Its frame for such a request:** which domain, which name pattern, only to the app's own address, public or protected; each app has its own key. "Refused" is a normal state in `pages`.
+- **Family base:** one sign-in through the hub (OpenID Connect) creates the app's own session; roles; `/api/about`; the app keeps its own sign-in form too.
 
 ## Version 1.0: milestones (one open at a time, each ends in something to open)
 
 | # | Milestone | Done when |
 |---|---|---|
-| 1 | **Sites and files** | In the app I create a site, upload files and folders, rename and delete, edit a small text file, and see a preview. Limits are enforced. A new site starts with one plain `index.html`. |
-| 2 | **Serving** | The same app serves every site on its own port, chosen by host name; "off" makes a site unreachable at once. Safe headers, no directory listing, a plain default page for unknown names. Tested with a host name set by hand. |
-| 3 | **The hub** | Sign-in through the hub (silent when opened there), the app's own form kept, roles, `/api/about`, a site's folder reachable for the hub's Files app. |
-| 4 | **The proxy app** | Stage A: the app shows which route to add by hand, and the state of the site. Stage B, when `caddy` 1.1 exists: "publish" asks for the host name; the state is shown (asked, active, refused, certificate pending); "unpublish" takes the route away. |
-| 5 | **The old mini-site** | The owner's existing mini-site lives in `pages` (his yes before anything is moved). |
+| 1 | **Sites and files** | List of sites; create, rename, delete; upload files and folders; rename and delete files; a small text editor; a preview (signed in only); limits enforced. A new site starts from the one start template. |
+| 2 | **Serving** | One port, site chosen by host name; safe headers and content types; no directory listing; a default page for unknown names; "draft" versus "published" works (a draft is not reachable by name). |
+| 3 | **The proxy app** | "Publish" asks the proxy app for route and certificate; state shown (asked, active, refused, certificate pending); "unpublish" removes the route. Until the proxy app can: a clear instruction which route to add by hand. |
+| 4 | **The hub** | Sign-in through the hub next to the app's own account, `/api/about`, opens inside the hub's window. |
 
 ## Rules special to this app
 
-- **Static only.** A served site can never run code, and never reaches the app's API, sessions or other sites: own origin per site, strict headers (fixed type list, `nosniff`, a CSP), no script of the app on a site.
-- **One host name per site,** no paths under a shared name.
-- **Live at once:** every saved file is live; the only switch is "off" per site.
-- **Roles:** administrator changes, viewer only looks.
-- **Limits:** 50 MB and 2000 files per site, 500 MB in total. No file type is refused, but nothing is ever executed and types come from a fixed list.
-- **Files** live in a volume of the app and are part of the app's backup (the base's hooks).
-- Everything from `CLAUDE.md` applies (nothing private in the repository, `example.com` in examples, small and readable).
+- **Static only.** A served site never runs code and never reaches the app's API, sessions or other sites: own origin per site, no cookie of the app on a site, strict headers, no script of the app on a site.
+- **One host name (subdomain) per site,** no shared name with paths.
+- **Only the owner (administrator) makes and changes sites** in 1.0.
+- **Two states per site:** *draft* (preview only inside the app, only signed in) and *published* (reachable by its name). On a published site every saved file is live at once; no versions in 1.0.
+- **Limits:** 200 MB and 2000 files per site, a single file at most 50 MB. Dot-files are never served; only safe content types; no directory listing.
+- **One start template:** a plain "something is coming here" page.
+- **Files** live in the app's volume and are part of its backup.
+- **Everything the interface can do goes through the app's API** (so an agent connection can be added later without a rebuild).
+- Everything in `CLAUDE.md` applies.
 
-## Out of scope until the owner says otherwise
+## Out of scope for 1.0 (see IDEAS.md)
 
-A site builder, server-side code, forms, redirects, paths under one name, a draft state, templates (a "coming soon" page, a link page), databases for sites, comments, analytics of its own (the proxy app has statistics), mail.
+Redirects and forms, paths under a shared name, several people with their own sites, more templates, an agent connection (MCP or API key), a site's folder in the hub's Files app (later: needs a path on the host), versions of files, a site builder, server-side code, databases, comments, own analytics, mail.
 
-## Decisions of the owner (2026-11-24, asked one by one)
+## Decisions of the owner (2026-11-24; confirmed 2026-11-25)
 
-- Only static files in 1.0; redirects maybe later, forms and server code out.
-- One host name per site, no paths.
-- Two roles: administrator changes, viewer only looks.
-- Every saved file is live at once; "off" per site; a draft state later.
-- Limits: 50 MB and 2000 files per site, 500 MB in total; no type refused, nothing executed.
-- Templates later (taken as proposed, no objection): a new site starts with one plain `index.html`.
-- Files in a volume of the app, part of its backup (taken as proposed, no objection).
-- Earlier the same day: mini-sites are a project of their own; integrated with the proxy app and automatic through the hub; the existing mini-site needs a home before the old proxy interface is switched off.
+1. Only static files in 1.0.
+2. One own name (subdomain) per site.
+3. Only the owner creates sites (administrator).
+4. Two states, draft and published; published files are live at once.
+5. Publishing asks the proxy app automatically (its milestone 7); by hand until then.
+6. 200 MB and 2000 files per site, 50 MB per file; no dot-files; safe types and headers.
+7. One start template.
+8. Files in the app's volume, in the backup.
+9. Hub: sign-in next to the own account, `/api/about`, opens in the hub's window; the Files app link comes later.
+10. An agent connection is wanted, after 1.0; the architecture must not block it.
