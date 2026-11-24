@@ -1,9 +1,7 @@
-/* The start app: a list of things to remember. It shows the pattern of every app on the base:
- *   texts through t() (I18N-01), the frame from shell(), pages from router(), data through api(), forms with field() and submit(),
- *   a dialog for adding and editing, a confirmation before deleting, an empty state, settings that follow the person.
- * Replace the list by what the app is for; keep the pattern. */
-import { addMessages, t, fmtAgo, fmtDate } from '/base/i18n.js';
-import { h, icon, api, shell, router, openDialog, confirmDialog, toast, field, switchField, formValues, showErrors, clearErrors, emptyState, badge, prefs, errorText, ApiError } from '/base/base.js';
+/* Pages: small static sites, each a name and a folder of files. Texts through t() (I18N-01), the frame from shell(), pages from router(),
+ * data through api(), forms with field(), dialogs from the kit. */
+import { addMessages, t, fmtDate } from '/base/i18n.js';
+import { h, icon, api, shell, router, openDialog, openMenu, confirmDialog, toast, field, switchField, formValues, showErrors, clearErrors, emptyState, badge, errorText, ApiError } from '/base/base.js';
 import { start } from '/base/auth.js';
 import { appearanceCard, securityCard, devicesCard, historyCard, installationCard, aboutCard } from '/base/account.js';
 import { peopleCard } from '/base/people.js';
@@ -15,13 +13,34 @@ addMessages('de', de);
 addMessages('en', en);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* the app works without it */ });
 
-start({ icon: 'bookmark', onSignedIn: run });
+start({ icon: 'globe', onSignedIn: run });
+
+const MB = 1024 * 1024;
+const LIMITS = { files: 2000, site: 200 * MB, file: 50 * MB };   // the same numbers as SiteLimits on the server, shown to the person
+
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < MB) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+  return (n / MB).toFixed(n < 10 * MB ? 1 : 0) + ' MB';
+}
+
+/** A file to the server as it is (the body is the file); api() only speaks JSON. */
+async function putFile(siteId, path, body) {
+  const url = `/api/sites/${siteId}/files/${path.split('/').map(encodeURIComponent).join('/')}`;
+  let res;
+  try { res = await fetch(url, { method: 'PUT', headers: { 'X-Base': '1' }, credentials: 'same-origin', body }); }
+  catch { throw new ApiError(0, { error: 'network', message: 'The server cannot be reached.' }); }
+  if (res.ok) return res.json();
+  let data = null;
+  try { data = await res.json(); } catch { /* no JSON */ }
+  throw new ApiError(res.status, data || { error: res.status === 413 ? 'too_large' : 'failed' });
+}
 
 function run(me) {
   const frame = shell({
-    app: { name: me.app.name, icon: 'bookmark' },
+    app: { name: me.app.name, icon: 'globe' },
     nav: [
-      { label: t('nav.items'), icon: 'list', href: '#/' },
+      { label: t('nav.sites'), icon: 'globe', href: '#/' },
       { label: t('shell.settings'), icon: 'sliders', href: '#/settings', foot: true },
     ],
     person: { name: me.user },
@@ -30,117 +49,160 @@ function run(me) {
     onSignOut: async () => { const r = await api('POST', '/api/auth/logout'); if (r && r.hubLogoutUrl) location.assign(r.hubLogoutUrl); else location.reload(); },
   });
   document.body.append(frame.el);
-  const pages = router({ '/': listPage, '/items/:id': itemPage, '/settings': () => settingsPage(me) }, frame);
+  const pages = router({ '/': listPage, '/sites/:id': sitePage, '/settings': () => settingsPage(me) }, frame);
+  const failed = (e) => toast(errorText(e), { kind: 'danger' });
 
-  /* ---------- the list ---------- */
+  /* ---------- the sites ---------- */
   async function listPage() {
-    let query = '', next = null;
-    const list = h('ul', { class: 'list' });
-    const holder = h('div', null, list);          // tiles, one per entry; an empty list shows the empty state instead
-    const more = h('button', { class: 'btn ghost wide', type: 'button', text: t('common.more'), hidden: true, onclick: () => load(false) });
-
-    async function load(fresh) {
-      const hide = prefs.get('items.hideDone', false);
-      const url = `/api/items?limit=30&open=${hide}&q=${encodeURIComponent(query)}` + (!fresh && next ? `&cursor=${encodeURIComponent(next)}` : '');
-      const page = await api('GET', url);
-      if (fresh) list.replaceChildren();
-      list.append(...page.items.map(row));
-      next = page.next || null;
-      more.hidden = !next;
-      const empty = !list.children.length;
-      holder.replaceChildren(empty
-        ? (query || hide ? emptyState({ icon: 'search', title: t('items.none.title'), text: t('items.none.text') })
-                         : emptyState({ icon: 'bookmark', title: t('items.empty.title'), text: t('items.empty.text'), action: { label: t('items.new'), icon: 'plus', run: () => edit(null) } }))
-        : list);
-    }
-
-    function row(item) {
-      const tick = h('button', { class: 'tick', type: 'button', 'aria-pressed': String(item.done), 'aria-label': item.done ? t('items.markOpen') : t('items.markDone') }, icon(item.done ? 'check-circle' : 'circle'));
-      const li = h('li', null, h('div', { class: 'row item' + (item.done ? ' done' : '') }, tick,
-        h('a', { class: 'row-main', href: '#/items/' + item.id },
-          h('span', { class: 'row-title', text: item.title }),
-          h('span', { class: 'row-sub', text: item.note ? item.note.split('\n')[0] : fmtAgo(item.createdAt) })),
-        h('span', { class: 'row-end' }, icon('right'))));
-      tick.addEventListener('click', async () => {
-        try { li.replaceWith(row(await api('PUT', '/api/items/' + item.id, { title: item.title, note: item.note, done: !item.done }))); }
-        catch (e) { toast(errorText(e), { kind: 'danger' }); }
-      });
-      return li;
-    }
-
-    let timer;
-    const search = field({ label: t('common.search'), name: 'q', type: 'search', placeholder: t('items.search'), autocomplete: 'off' });
-    search.querySelector('label').classList.add('sr-only');
-    search.querySelector('input').addEventListener('input', (e) => { clearTimeout(timer); timer = setTimeout(() => { query = e.target.value.trim(); load(true); }, 250); });
-    const hideDone = switchField({ label: t('items.hideDone'), name: 'hideDone', checked: prefs.get('items.hideDone', false), onchange: async (e) => {
-      try { await prefs.set('items.hideDone', e.target.checked); await load(true); } catch (err) { toast(errorText(err), { kind: 'danger' }); }
-    } });
-    hideDone.classList.remove('reverse');
-
-    await load(true);
+    const sites = await api('GET', '/api/sites');
+    const newSite = () => nameDialog({ title: t('sites.new'), label: t('sites.add'), value: '', run: (name) => api('POST', '/api/sites', { name }).then((s) => { toast(t('sites.added'), { kind: 'ok' }); pages.go('/sites/' + s.id); }) });
+    const rows = sites.map((s) => h('li', null, h('a', { class: 'row', href: '#/sites/' + s.id },
+      h('span', { class: 'row-lead' }, icon('globe')),
+      h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: s.name }), h('span', { class: 'row-sub', text: t('sites.summary', { files: s.files, size: fmtBytes(s.bytes) }) })),
+      h('span', { class: 'row-end' }, s.state === 'published' ? badge(t('sites.published'), 'ok') : badge(t('sites.draft'), 'accent'), icon('right')))));
     return {
-      title: t('items.title'), sub: t('items.sub'),
-      actions: [h('button', { class: 'btn primary', type: 'button', onclick: () => edit(null) }, icon('plus'), t('items.new'))],
-      body: h('div', { class: 'page stack' }, h('div', { class: 'toolbar' }, search, hideDone), holder, more),
+      title: t('sites.title'), sub: t('sites.sub'),
+      actions: [h('button', { class: 'btn primary', type: 'button', onclick: newSite }, icon('plus'), t('sites.new'))],
+      body: h('div', { class: 'page stack' }, sites.length
+        ? h('ul', { class: 'list' }, rows)
+        : emptyState({ icon: 'globe', title: t('sites.empty.title'), text: t('sites.empty.text'), action: { label: t('sites.new'), icon: 'plus', run: newSite } })),
     };
   }
 
-  /* ---------- one entry ---------- */
-  async function itemPage({ id }) {
-    const item = await api('GET', '/api/items/' + encodeURIComponent(id));
-    const toggle = async () => { await api('PUT', '/api/items/' + item.id, { title: item.title, note: item.note, done: !item.done }); pages.refresh(); };
-    const remove = async () => {
-      if (!await confirmDialog({ title: t('items.deleteTitle'), text: t('items.deleteText', { title: item.title }), confirmLabel: t('common.delete'), danger: true })) return;
-      try { await api('DELETE', '/api/items/' + item.id); toast(t('items.deleted'), { kind: 'ok' }); pages.go('/'); }
-      catch (e) { toast(errorText(e), { kind: 'danger' }); }
-    };
-    return {
-      title: item.title,
-      back: '#/',
-      actions: [h('button', { class: 'btn ghost icon-only', type: 'button', 'aria-label': t('common.edit'), onclick: () => edit(item) }, icon('edit'))],
-      body: h('div', { class: 'page narrow stack' },
-        h('section', { class: 'card stack' },
-          item.note ? h('p', { class: 'pre', text: item.note }) : h('p', { class: 'muted', text: t('items.noNote') }),
-          h('dl', { class: 'facts' },
-            h('dt', { text: t('items.state') }), h('dd', null, item.done ? badge(t('items.done'), 'ok') : badge(t('items.open'), 'accent')),
-            h('dt', { text: t('items.created') }), h('dd', { text: fmtDate(item.createdAt) }),
-            h('dt', { text: t('items.updated') }), h('dd', { text: fmtDate(item.updatedAt) }))),
-        h('div', { class: 'cluster between' },
-          h('button', { class: 'btn ghost danger', type: 'button', onclick: remove }, icon('trash'), t('common.delete')),
-          h('button', { class: 'btn ' + (item.done ? 'outline' : 'primary'), type: 'button', onclick: toggle }, icon(item.done ? 'refresh' : 'check'), item.done ? t('items.markOpen') : t('items.markDone')))),
-    };
-  }
-
-  /* ---------- add and edit: one form in a dialog ---------- */
-  function edit(item) {
-    const form = h('form', { class: 'form' },
-      field({ label: t('items.field.title'), name: 'title', value: item ? item.title : '', maxlength: 200, required: true, autocomplete: 'off' }),
-      field({ label: t('items.field.note'), name: 'note', type: 'textarea', value: item ? item.note : '', hint: t('items.field.noteHint'), maxlength: 4000 }));
-    const save = async () => {
+  /** A dialog with one field for a site name; the server's answer (taken, refused, not valid) shows at the field. */
+  function nameDialog({ title, label, value, run: save }) {
+    const form = h('form', { class: 'form' }, field({ label: t('sites.field.name'), name: 'name', value, maxlength: 40, required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('sites.field.nameHint') }));
+    const go = async () => {
       clearErrors(form);
-      try {
-        if (item) await api('PUT', '/api/items/' + item.id, { ...formValues(form), done: item.done });
-        else await api('POST', '/api/items', formValues(form));
-      } catch (e) { if (!(e instanceof ApiError)) throw e; showErrors(form, e); return false; }
-      toast(item ? t('items.saved') : t('items.added'), { kind: 'ok' });
-      pages.refresh();
+      try { await save(formValues(form).name); } catch (e) { if (!(e instanceof ApiError)) throw e; showErrors(form, e); return false; }
     };
-    const dialog = openDialog({
-      title: item ? t('items.edit') : t('items.new'), body: form,
-      actions: [{ label: t('common.cancel'), kind: 'ghost' }, { label: item ? t('common.save') : t('items.add'), kind: 'primary', run: save }],
-    });
-    // Enter in the title field saves, as a form does
+    const dialog = openDialog({ title, body: form, actions: [{ label: t('common.cancel'), kind: 'ghost' }, { label, kind: 'primary', run: go }] });
     form.addEventListener('submit', (e) => { e.preventDefault(); dialog.el.querySelector('.dialog-foot .btn.primary').click(); });
+  }
+
+  /* ---------- one site and its files ---------- */
+  async function sitePage({ id }) {
+    const [site, files] = await Promise.all([api('GET', '/api/sites/' + encodeURIComponent(id)), api('GET', `/api/sites/${encodeURIComponent(id)}/files`)]);
+    const base = `/api/sites/${site.id}/files/`;
+    const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+    const refresh = () => pages.refresh();
+
+    const remove = async () => {
+      if (!await confirmDialog({ title: t('sites.deleteTitle'), text: t('sites.deleteText', { name: site.name }), confirmLabel: t('common.delete'), danger: true })) return;
+      try { await api('DELETE', '/api/sites/' + site.id); toast(t('sites.deleted'), { kind: 'ok' }); pages.go('/'); } catch (e) { failed(e); }
+    };
+    const rename = () => nameDialog({ title: t('sites.rename'), label: t('common.save'), value: site.name, run: (name) => api('PATCH', '/api/sites/' + site.id, { name }).then(() => { toast(t('sites.renamed'), { kind: 'ok' }); refresh(); }) });
+
+    // upload: one request per file, in turn; the folder keeps its structure without its own name at the front
+    const picker = (directory) => {
+      const input = h('input', { type: 'file', multiple: true, hidden: true });
+      if (directory) input.setAttribute('webkitdirectory', '');
+      input.addEventListener('change', async () => {
+        const chosen = [...input.files];
+        let done = 0;
+        for (const f of chosen) {
+          const path = directory && f.webkitRelativePath.includes('/') ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name;
+          if (path.split('/').some((s) => s.startsWith('.'))) continue;                 // dot-files are never part of a site
+          try { await putFile(site.id, path, f); done++; } catch (e) { failed(e); break; }
+        }
+        if (done) toast(t('files.uploaded', { n: done }), { kind: 'ok' });
+        refresh();
+      });
+      return input;
+    };
+    const filesInput = picker(false), folderInput = picker(true);
+
+    const pathDialog = ({ title, label, value, run: save }) => {
+      const form = h('form', { class: 'form' }, field({ label: t('files.field.path'), name: 'path', value, maxlength: 1024, required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('files.field.pathHint') }));
+      const go = async () => {
+        clearErrors(form);
+        try { await save(formValues(form).path); } catch (e) {
+          if (!(e instanceof ApiError)) throw e;
+          if (e.fields) showErrors(form, e); else { toast(errorText(e), { kind: 'danger' }); }
+          return false;
+        }
+      };
+      const dialog = openDialog({ title, body: form, actions: [{ label: t('common.cancel'), kind: 'ghost' }, { label, kind: 'primary', run: go }] });
+      form.addEventListener('submit', (e) => { e.preventDefault(); dialog.el.querySelector('.dialog-foot .btn.primary').click(); });
+    };
+    const newFile = () => pathDialog({ title: t('files.new'), label: t('files.create'), value: '', run: async (path) => {
+      try { await putFile(site.id, path, new Blob([])); } catch (e) { if (e instanceof ApiError && e.code === 'path_invalid') e.fields = { path: 'path_invalid' }; throw e; }
+      refresh(); editFile({ path, bytes: 0, type: 'text/plain' });
+    } });
+    const moveFile = (f) => pathDialog({ title: t('files.rename'), label: t('common.save'), value: f.path, run: async (to) => {
+      try { await api('POST', `/api/sites/${site.id}/move`, { from: f.path, to }); } catch (e) { if (e instanceof ApiError && e.code === 'path_invalid') e.fields = { path: 'path_invalid' }; throw e; }
+      toast(t('files.renamed'), { kind: 'ok' }); refresh();
+    } });
+    const deleteFile = async (f) => {
+      if (!await confirmDialog({ title: t('files.deleteTitle'), text: t('files.deleteText', { path: f.path }), confirmLabel: t('common.delete'), danger: true })) return;
+      try { await api('DELETE', base + enc(f.path)); toast(t('files.deleted'), { kind: 'ok' }); refresh(); } catch (e) { failed(e); }
+    };
+
+    // a small text editor in a dialog; the file is read as a download, never shown as a page
+    async function editFile(f) {
+      let text = '';
+      if (f.bytes > 0) {
+        const res = await fetch(base + enc(f.path), { credentials: 'same-origin' });
+        if (!res.ok) return toast(t('err.not_found'), { kind: 'danger' });
+        text = await res.text();
+      }
+      const area = h('textarea', { class: 'textarea editor', rows: 18, spellcheck: 'false', 'aria-label': f.path, wrap: 'off' });
+      area.value = text;
+      openDialog({
+        title: f.path, wide: true, body: area,
+        actions: [{ label: t('common.cancel'), kind: 'ghost' }, { label: t('common.save'), kind: 'primary', run: async () => {
+          try { await putFile(site.id, f.path, new Blob([area.value])); } catch (e) { failed(e); return false; }
+          toast(t('files.saved'), { kind: 'ok' }); refresh();
+        } }],
+      });
+    }
+
+    const used = (n, max) => Math.min(100, Math.round((n / max) * 100));
+    const fileRow = (f) => {
+      const text = f.bytes <= 2 * MB && /^(text\/|application\/(json|xml|manifest\+json)|image\/svg)/.test(f.type);
+      const more = h('button', { class: 'btn ghost icon-only', type: 'button', 'aria-label': t('files.actions'), 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon('more'));
+      more.addEventListener('click', () => openMenu(more, [
+        text ? { label: t('common.edit'), icon: 'edit', run: () => editFile(f) } : null,
+        { label: t('common.download'), icon: 'download', run: () => { const a = h('a', { href: base + enc(f.path), download: f.path.split('/').pop() }); document.body.append(a); a.click(); a.remove(); } },
+        { label: t('files.rename'), icon: 'folder', run: () => moveFile(f) },
+        '-',
+        { label: t('common.delete'), icon: 'trash', danger: true, run: () => deleteFile(f) },
+      ].filter(Boolean)));
+      return h('li', null, h('div', { class: 'row' },
+        h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: f.path }), h('span', { class: 'row-sub', text: fmtBytes(f.bytes) })),
+        h('span', { class: 'row-end' }, text ? h('button', { class: 'btn ghost icon-only', type: 'button', 'aria-label': t('common.edit'), onclick: () => editFile(f) }, icon('edit')) : null, more)));
+    };
+
+    const external = switchField({ label: t('sites.external'), hint: t('sites.externalHint'), name: 'external', checked: site.external,
+      onchange: async (e) => { try { await api('PATCH', '/api/sites/' + site.id, { external: e.target.checked }); toast(t('common.saved'), { kind: 'ok' }); } catch (err) { e.target.checked = !e.target.checked; failed(err); } } });
+
+    return {
+      title: site.name, back: '#/',
+      actions: [
+        h('button', { class: 'btn ghost icon-only', type: 'button', 'aria-label': t('sites.rename'), title: t('sites.rename'), onclick: rename }, icon('edit')),
+        h('button', { class: 'btn ghost icon-only danger', type: 'button', 'aria-label': t('common.delete'), title: t('common.delete'), onclick: remove }, icon('trash')),
+      ],
+      body: h('div', { class: 'page stack' },
+        h('section', { class: 'card stack' },
+          h('div', { class: 'cluster between' }, h('h2', { class: 'card-title', text: t('files.title') }), site.state === 'published' ? badge(t('sites.published'), 'ok') : badge(t('sites.draft'), 'accent')),
+          h('div', { class: 'cluster' },
+            h('button', { class: 'btn primary', type: 'button', onclick: () => filesInput.click() }, icon('plus'), t('files.upload')),
+            h('button', { class: 'btn outline', type: 'button', onclick: () => folderInput.click() }, icon('folder'), t('files.uploadFolder')),
+            h('button', { class: 'btn outline', type: 'button', onclick: newFile }, icon('file'), t('files.new')),
+            filesInput, folderInput),
+          h('p', { class: 'muted', text: t('files.limits', { files: files.length, maxFiles: LIMITS.files, size: fmtBytes(site.bytes), maxSize: fmtBytes(LIMITS.site), maxFile: fmtBytes(LIMITS.file) }) }),
+          h('progress', { class: 'meter', max: '100', value: String(used(site.bytes, LIMITS.site)), 'aria-label': t('files.usage') }),
+          files.length ? h('ul', { class: 'list lines' }, files.map(fileRow)) : h('p', { class: 'muted', text: t('files.none') })),
+        h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('sites.settings') }), external,
+          h('dl', { class: 'facts' }, h('dt', { text: t('sites.created') }), h('dd', { text: fmtDate(site.createdAt) }), h('dt', { text: t('sites.updated') }), h('dd', { text: fmtDate(site.updatedAt) })))),
+    };
   }
 
   /* ---------- settings: the cards of the base, with the app's own in between ---------- */
   function settingsPage(me) {
-    const own = h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('settings.list') }),
-      switchField({ label: t('items.hideDone'), hint: t('settings.hideDoneHint'), name: 'hideDone', checked: prefs.get('items.hideDone', false),
-        onchange: (e) => prefs.set('items.hideDone', e.target.checked).catch((err) => toast(errorText(err), { kind: 'danger' })) }));
     return {
       title: t('settings.title'),
-      body: h('div', { class: 'page narrow stack l' }, appearanceCard(), own, securityCard(me), devicesCard(), historyCard(),
+      body: h('div', { class: 'page narrow stack l' }, appearanceCard(), securityCard(me), devicesCard(), historyCard(),
         me.roles.includes('admin') ? peopleCard(me) : null, me.roles.includes('admin') ? hubCard(me) : null,
         me.roles.includes('admin') ? installationCard() : null, aboutCard(me)),
     };
