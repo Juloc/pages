@@ -34,7 +34,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders)
                 var site = Read(r);
                 await r.CloseAsync();
                 await conn.ExecAsync(tx, "insert into site_files (site_id, path, bytes, type, sha256) values ($1, $2, $3, $4, $5)", ct,
-                    id, SiteFolders.TemplateFile, bytes, "text/html", sha);
+                    id, SiteFolders.TemplateFile, bytes, ContentTypes.For(SiteFolders.TemplateFile), sha);
                 return site;
             }, ct);
         }

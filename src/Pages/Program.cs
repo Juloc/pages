@@ -23,6 +23,7 @@ builder.AddBase(new BaseAppOptions("pages", "Pages", typeof(Program).Assembly)
 // The files of the sites live in the app's data volume (next to the key file), so they are part of its backup.
 builder.Services.AddSingleton(new SiteFolders(Path.Combine(builder.Configuration["BASE_DATA"] ?? "data", "sites")));
 builder.Services.AddSingleton<SiteStore>();
+builder.Services.AddSingleton<SiteFileStore>();
 
 var app = builder.Build();
 await app.StartBaseAsync();
