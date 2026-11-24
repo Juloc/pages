@@ -3,7 +3,7 @@ using Base.Core;
 using Base.Data;
 using Base.Web;
 using Base.Web.Settings;
-using Pages.Items;
+using Pages.Sites;
 
 // The health check of the container: dotnet Pages.dll health
 if (await BaseApp.RunCommandAsync(args) is { } exitCode) return exitCode;
@@ -12,26 +12,23 @@ var builder = WebApplication.CreateSlimBuilder(args);
 // The one place where the app says what it is (read by /api/about, the sign-in pages and the people management).
 builder.AddBase(new BaseAppOptions("pages", "Pages", typeof(Program).Assembly)
 {
-    Description = new Localized("A small list of things to remember: the pattern of every app of the family.", "Eine kleine Merkliste: das Muster aller Apps der Familie."),
-    Icon = "bookmark",
+    Description = new Localized("Small static websites: a name and a folder of files.", "Kleine statische Websites: ein Name und ein Ordner mit Dateien."),
+    Icon = "globe",
     AccentHue = 215,                                  // the same number as --accent-hue in wwwroot/app.css
     Start = "/",
-    Roles =
-    [
-        new AppRole("admin", new Localized("Administrator", "Administration")),
-        new AppRole("member", new Localized("Member", "Mitglied")),
-        new AppRole("viewer", new Localized("Viewer", "Leser")),
-    ],
+    Roles = [new AppRole("admin", new Localized("Administrator", "Administration"))],
     Migrations = [MigrationSet.FromAssembly(typeof(Program).Assembly, "app")],
-    Settings = [SettingRule.Bool("items.hideDone", SettingScope.Person)],
+    Settings = [SettingRule.TextList(SiteEndpoints.RefusedSetting, SettingScope.Instance, maxItems: 100, maxLength: 40)],
 });
-builder.Services.AddSingleton<ItemStore>();
+// The files of the sites live in the app's data volume (next to the key file), so they are part of its backup.
+builder.Services.AddSingleton(new SiteFolders(Path.Combine(builder.Configuration["BASE_DATA"] ?? "data", "sites")));
+builder.Services.AddSingleton<SiteStore>();
 
 var app = builder.Build();
 await app.StartBaseAsync();
 app.UseBase();
 app.MapBase();
-app.MapItems();
+app.MapSites();
 app.Run();
 return 0;
 

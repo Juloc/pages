@@ -1,0 +1,51 @@
+namespace Pages.Sites;
+
+/// <summary>Where the files of the sites live on disk: <c>&lt;root&gt;/&lt;site id&gt;/…</c>. The id is the folder, so a rename moves nothing.</summary>
+public sealed class SiteFolders(string root)
+{
+    public const string TemplateFile = "index.html";
+
+    public const string Template =
+        """
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Something is coming here</title>
+        <style>
+        html { color-scheme: light dark; }
+        body { font: 1.1rem/1.6 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; text-align: center; }
+        main { padding: 1.5rem; }
+        </style>
+        </head>
+        <body>
+        <main>
+        <h1>Something is coming here</h1>
+        <p>Hier entsteht etwas.</p>
+        </main>
+        </body>
+        </html>
+        """;
+
+    public string Root { get; } = Path.GetFullPath(root);
+
+    /// <summary>The folder of a site. Only ever built from a <see cref="Guid"/>, never from text of a person.</summary>
+    public string Of(Guid siteId) => Path.Combine(Root, siteId.ToString("N"));
+
+    /// <summary>Makes the folder with the start template; returns the template file's facts for the index.</summary>
+    public (long Bytes, byte[] Sha256) CreateFromTemplate(Guid siteId)
+    {
+        var dir = Of(siteId);
+        Directory.CreateDirectory(dir);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(Template);
+        File.WriteAllBytes(Path.Combine(dir, TemplateFile), bytes);
+        return (bytes.Length, System.Security.Cryptography.SHA256.HashData(bytes));
+    }
+
+    public void Delete(Guid siteId)
+    {
+        var dir = Of(siteId);
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+    }
+}

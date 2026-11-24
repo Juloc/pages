@@ -21,7 +21,7 @@ Two ports so that a served site and the app never share an origin, a cookie jar 
 create table site (
   id          uuid primary key,
   name        text not null unique,      -- label, e.g. "blog": the subdomain
-  host        text not null unique,      -- full host, e.g. blog.example.com
+  -- no host column: the host is name + "." + the domain setting (computed)
   state       text not null default 'draft' check (state in ('draft','published')),
   external    boolean not null default false,  -- "may load from other servers"
   route_state text not null default 'none'
