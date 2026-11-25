@@ -27,6 +27,7 @@ builder.Services.AddSingleton<SiteStore>();
 builder.Services.AddSingleton<SiteFileStore>();
 builder.Services.AddSingleton<SiteDirectory>();
 builder.Services.AddSingleton<ISiteDirectory>(sp => sp.GetRequiredService<SiteDirectory>());
+builder.Services.AddSingleton<IPreviewStore>(sp => new PreviewStore(sp.GetRequiredService<Npgsql.NpgsqlDataSource>(), TimeProvider.System));
 builder.Services.AddSingleton<Previews>();
 builder.Services.AddSingleton<SiteServer>();
 

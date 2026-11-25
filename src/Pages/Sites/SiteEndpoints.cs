@@ -2,11 +2,15 @@ using Base.Core;
 using Base.Web;
 using Base.Web.Auth;
 using Base.Web.Settings;
+using Pages.Serving;
 
 namespace Pages.Sites;
 
 public sealed record SiteRequest(string? Name, bool? External);
+public sealed record PreviewLink(string Url);
 public sealed record MoveRequest(string? From, string? To);
+/// <summary>The route of a site: its state, its host name (null while no domain is set), the sites port the host has to point to, and whether a preview host is set.</summary>
+public sealed record RouteInfo(string State, string? Host, int SitesPort, bool PreviewAvailable);
 
 /// <summary>The API of the sites. Only the administrator (the owner) makes and changes sites (SEC-03).</summary>
 internal static class SiteEndpoints
@@ -44,6 +48,33 @@ internal static class SiteEndpoints
 
         sites.MapDelete("{id:guid}", async (Guid id, HttpContext ctx, SiteStore store) =>
             await store.DeleteAsync(ctx.Person().UserId, id, ctx.RequestAborted) ? Results.NoContent() : Error.NotFound().ToHttp());
+
+        sites.MapPost("{id:guid}/publish", async (Guid id, HttpContext ctx, SiteStore store) =>
+            await store.SetStateAsync(ctx.Person().UserId, id, true, ctx.RequestAborted) is { } site ? Results.Ok(site) : Error.NotFound().ToHttp());
+
+        sites.MapPost("{id:guid}/unpublish", async (Guid id, HttpContext ctx, SiteStore store) =>
+            await store.SetStateAsync(ctx.Person().UserId, id, false, ctx.RequestAborted) is { } site ? Results.Ok(site) : Error.NotFound().ToHttp());
+
+        // A link to see a draft: a token used once, on the preview host. Without a preview host there is no preview.
+        sites.MapPost("{id:guid}/preview", async (Guid id, HttpContext ctx, SiteStore store, SettingsStore settings, IPreviewStore previews) =>
+        {
+            if (await store.FindAsync(ctx.Person().UserId, id, ctx.RequestAborted) is null) return Error.NotFound().ToHttp();
+            var all = await settings.GetInstanceAsync(ctx.RequestAborted);
+            if (!all.TryGetValue(SitesSettings.PreviewHost, out var p) || System.Text.Json.JsonSerializer.Deserialize<string>(p) is not { Length: > 0 } host)
+                return Error.Conflict("preview_none", "No preview host is set.").ToHttp();
+            var token = await previews.CreateLinkAsync(id, ctx.RequestAborted);
+            return Results.Ok(new PreviewLink($"{ctx.Request.Scheme}://{host}{Previews.LinkPath}{token}"));
+        });
+
+        // what the person does by hand until the proxy app does it: the host name and where it has to point
+        sites.MapGet("{id:guid}/route", async (Guid id, HttpContext ctx, SiteStore store, SettingsStore settings) =>
+        {
+            if (await store.FindAsync(ctx.Person().UserId, id, ctx.RequestAborted) is not { } site) return Error.NotFound().ToHttp();
+            var all = await settings.GetInstanceAsync(ctx.RequestAborted);
+            var domain = all.TryGetValue(SitesSettings.Domain, out var d) ? System.Text.Json.JsonSerializer.Deserialize<string>(d) : null;
+            var preview = all.TryGetValue(SitesSettings.PreviewHost, out var p) ? System.Text.Json.JsonSerializer.Deserialize<string>(p) : null;
+            return Results.Ok(new RouteInfo(site.RouteState, string.IsNullOrEmpty(domain) ? null : site.Name + "." + domain, SiteServer.Port, !string.IsNullOrEmpty(preview)));
+        });
 
         // the files of a site; the site must be the person's own (DATA-03)
         sites.MapGet("{id:guid}/files", async (Guid id, HttpContext ctx, SiteStore store, SiteFileStore files) =>

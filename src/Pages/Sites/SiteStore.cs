@@ -7,7 +7,7 @@ namespace Pages.Sites;
 public sealed record Site(Guid Id, string Name, string State, bool External, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 /// <summary>The sites of a person. Every statement names the owner (DATA-03).</summary>
-public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders)
+public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Serving.SiteDirectory directory)
 {
     private const string Columns = "id, name, state, external, route_state, route_note, bytes, files, created_at, updated_at";
 
@@ -53,6 +53,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders)
             var site = await db.FirstAsync(
                 $"update sites set name = coalesce($3, name), external = coalesce($4, external), updated_at = now() where user_id = $1 and id = $2 returning {Columns}",
                 Read, ct, userId, id, name, external);
+            directory.Invalidate();
             return site is null ? Error.NotFound() : site;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -61,10 +62,20 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders)
         }
     }
 
+    /// <summary>Publishes or takes back a site. The route state stays "none": the route is added by hand until the proxy app can be asked (milestone 3).</summary>
+    public async Task<Site?> SetStateAsync(Guid userId, Guid id, bool published, CancellationToken ct = default)
+    {
+        var site = await db.FirstAsync(
+            $"update sites set state = $3, updated_at = now() where user_id = $1 and id = $2 returning {Columns}", Read, ct, userId, id, published ? "published" : "draft");
+        directory.Invalidate();
+        return site;
+    }
+
     public async Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken ct = default)
     {
         if (await db.ExecAsync("delete from sites where user_id = $1 and id = $2", ct, userId, id) != 1) return false;
         folders.Delete(id);
+        directory.Invalidate();
         return true;
     }
 }

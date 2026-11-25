@@ -34,6 +34,8 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
         h["Cross-Origin-Resource-Policy"] = "same-origin";
         h["Permissions-Policy"] = "";
         h["Cache-Control"] = "no-cache";
+        // on the preview host nothing is kept and nothing is indexed
+        if (ctx.Items.ContainsKey(Previews.ItemKey)) { h.CacheControl = "no-store"; h["X-Robots-Tag"] = "noindex, nofollow"; }
     }
 
     public async Task HandleAsync(HttpContext ctx)

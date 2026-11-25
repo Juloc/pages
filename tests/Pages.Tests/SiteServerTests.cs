@@ -12,6 +12,7 @@ public sealed class SiteServerTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "pages-test-" + Guid.NewGuid().ToString("N"));
     private readonly Fake _dir = new();
+    private readonly FakePreviews _previews = new();
     private readonly SiteFolders _folders;
     private readonly SiteServer _server;
     private readonly IServiceProvider _services = new ServiceCollection().AddLogging().BuildServiceProvider();
@@ -20,7 +21,8 @@ public sealed class SiteServerTests : IDisposable
     {
         _folders = new SiteFolders(_root);
         _dir.Folders = _folders;
-        _server = new SiteServer(_dir, _folders);
+        _server = new SiteServer(_dir, _folders, new Previews(_previews));
+        _dir.Preview = "preview.example.com";
         _dir.Publish("blog", false, new() { ["index.html"] = "<h1>blog</h1>", ["css/site.css"] = "body{}", ["docs/index.html"] = "docs", ["data.bin"] = "xx", ["a.html"] = "a" });
         _dir.Publish("ext", true, new() { ["index.html"] = "ext" });
         _dir.Draft("secret", new() { ["index.html"] = "SECRET DRAFT" });
@@ -30,6 +32,18 @@ public sealed class SiteServerTests : IDisposable
     }
 
     public void Dispose() { try { Directory.Delete(_root, true); } catch { /* the temp folder */ } }
+
+    private sealed class FakePreviews : IPreviewStore
+    {
+        public readonly Dictionary<string, ServedSite> Links = [], Sessions = [];
+        public Task<string> CreateLinkAsync(Guid siteId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<string?> RedeemLinkAsync(string token, CancellationToken ct)
+        {
+            if (!Links.Remove(token, out var site)) return Task.FromResult<string?>(null);
+            var session = "session-" + token; Sessions[session] = site; return Task.FromResult<string?>(session);
+        }
+        public Task<ServedSite?> FindSessionAsync(string token, CancellationToken ct) => Task.FromResult(Sessions.GetValueOrDefault(token));
+    }
 
     private sealed class Fake : ISiteDirectory
     {
@@ -62,11 +76,12 @@ public sealed class SiteServerTests : IDisposable
         public Task<FileFacts?> FindFileAsync(Guid siteId, string path, CancellationToken ct) => Task.FromResult(Files.GetValueOrDefault((siteId, path)));
     }
 
-    private async Task<(int Status, string Body, IHeaderDictionary Headers)> Get(string host, string path, string method = "GET", string? query = null)
+    private async Task<(int Status, string Body, IHeaderDictionary Headers)> Get(string host, string path, string method = "GET", string? query = null, string? cookie = null)
     {
         var ctx = new DefaultHttpContext { RequestServices = _services };
         ctx.Request.Method = method; ctx.Request.Host = new HostString(host); ctx.Request.Path = path;
         if (query is not null) ctx.Request.QueryString = new QueryString(query);
+        if (cookie is not null) ctx.Request.Headers.Cookie = cookie;
         ctx.Response.Body = new MemoryStream();
         await _server.HandleAsync(ctx);
         ctx.Response.Body.Position = 0;
@@ -242,4 +257,102 @@ public sealed class SiteServerTests : IDisposable
     [InlineData("blogexample.com", "example.com", null)]
     [InlineData(".example.com", "example.com", null)]
     public void The_name_of_a_site_comes_from_the_host(string host, string? domain, string? name) => Assert.Equal(name, SiteDirectory.NameOf(host, domain));
+
+    // ---- the preview host (2c)
+
+    private string Link(string site) { var t = PreviewStore.NewToken(); _previews.Links[t] = _dir.Sites[site]; return t; }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/index.html")]
+    [InlineData("/css/site.css")]
+    [InlineData("/_preview/")]
+    [InlineData("/_preview/wrong")]
+    [InlineData("/api/sites")]
+    public async Task No_path_on_the_preview_host_answers_without_a_valid_cookie(string path)
+    {
+        Assert.Equal(404, (await Get("preview.example.com", path)).Status);
+        Assert.Equal(404, (await Get("preview.example.com", path, cookie: "__Host-preview=nonsense")).Status);
+        Assert.Equal(404, (await Get("preview.example.com", path, cookie: "other=" + Link("secret"))).Status);   // a link token is not a session
+    }
+
+    [Fact]
+    public async Task A_link_sets_the_cookie_once_and_the_draft_shows_at_the_root()
+    {
+        var token = Link("secret");
+        var r = await Get("preview.example.com", "/_preview/" + token);
+        Assert.Equal(302, r.Status);
+        Assert.Equal("/", r.Headers.Location);
+        var cookie = r.Headers.SetCookie.ToString();
+        Assert.Contains("__Host-preview=", cookie);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("max-age=600", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("domain", cookie, StringComparison.OrdinalIgnoreCase);
+
+        var value = cookie.Split(';')[0];
+        var page = await Get("preview.example.com", "/", cookie: value);
+        Assert.Equal(200, page.Status);
+        Assert.Equal("SECRET DRAFT", page.Body);
+        Assert.Equal("no-store", page.Headers.CacheControl);
+        Assert.Equal("noindex, nofollow", page.Headers["X-Robots-Tag"]);
+        Assert.Contains("frame-ancestors 'none'", page.Headers.ContentSecurityPolicy.ToString());
+
+        // the link works once
+        Assert.Equal(404, (await Get("preview.example.com", "/_preview/" + token)).Status);
+    }
+
+    [Fact]
+    public async Task A_session_shows_its_own_site_and_never_another()
+    {
+        var a = (await Get("preview.example.com", "/_preview/" + Link("secret"))).Headers.SetCookie.ToString().Split(';')[0];
+        var b = (await Get("preview.example.com", "/_preview/" + Link("blog"))).Headers.SetCookie.ToString().Split(';')[0];
+        Assert.Equal("SECRET DRAFT", (await Get("preview.example.com", "/", cookie: a)).Body);
+        Assert.Equal("<h1>blog</h1>", (await Get("preview.example.com", "/", cookie: b)).Body);
+        Assert.Equal(404, (await Get("preview.example.com", "/a.html", cookie: a)).Status);    // a file of blog, not of secret
+    }
+
+    [Fact]
+    public async Task The_cookie_and_the_link_path_mean_nothing_on_any_other_host()
+    {
+        var token = Link("secret");
+        var cookie = (await Get("preview.example.com", "/_preview/" + token)).Headers.SetCookie.ToString().Split(';')[0];
+        // a draft stays a draft under its own name, even for the person with a valid cookie
+        Assert.Equal(404, (await Get("secret.example.com", "/", cookie: cookie)).Status);
+        // a published site ignores the cookie and shows itself
+        Assert.Equal("<h1>blog</h1>", (await Get("blog.example.com", "/", cookie: cookie)).Body);
+        // the link path is just a missing file there, and uses up nothing
+        var other = Link("secret");
+        Assert.Equal(404, (await Get("blog.example.com", "/_preview/" + other)).Status);
+        Assert.Equal(404, (await Get("secret.example.com", "/_preview/" + other)).Status);
+        Assert.Equal(302, (await Get("preview.example.com", "/_preview/" + other)).Status);
+        // and no site host sets a cookie in answer to it
+        Assert.False((await Get("blog.example.com", "/_preview/" + Link("secret"))).Headers.ContainsKey("Set-Cookie"));
+    }
+
+    [Fact]
+    public async Task Without_a_preview_host_there_is_no_preview()
+    {
+        _dir.Preview = null;
+        var token = Link("secret");
+        Assert.Equal(404, (await Get("preview.example.com", "/_preview/" + token)).Status);
+        Assert.Equal(404, (await Get("preview.example.com", "/")).Status);
+    }
+
+    [Theory]
+    [InlineData("localhost", true)]
+    [InlineData("localhost:8081", true)]
+    [InlineData("preview.example.com", true)]
+    [InlineData("a-b.c1.d", true)]
+    [InlineData("-a.com", false)]
+    [InlineData("a..com", false)]
+    [InlineData("A.com", false)]
+    [InlineData("a.com:0", false)]
+    [InlineData("a.com:99999", false)]
+    [InlineData("a b.com", false)]
+    [InlineData("a/b", false)]
+    [InlineData("", false)]
+    public void Host_settings_are_checked(string host, bool ok) => Assert.Equal(ok, SitesSettings.IsHost(host));
 }
