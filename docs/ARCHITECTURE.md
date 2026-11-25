@@ -92,7 +92,7 @@ All under `/api`, session or (later) API key, base's forgery checks, administrat
 
 ## Proxy app (the contract of `caddy`, section 11 of its ARCHITECTURE.md; milestone 3 of `pages`)
 
-Read from the proxy app's text (read only). Nothing is built on either side yet; `pages` builds its client against a stand-in it writes itself. **The contract is the proxy app's; this section says how `pages` uses it.**
+Read from the proxy app's text (read only); the open points were settled with the proxy app's chat on 2026-11-25 (below). Nothing is built on either side yet; `pages` builds its client against a stand-in it writes itself. **The contract is the proxy app's; this section says how `pages` uses it.**
 
 ### The door and the key
 
@@ -105,8 +105,9 @@ Read from the proxy app's text (read only). Nothing is built on either side yet;
 | Call | Used for |
 |---|---|
 | `PUT /routes/{host}` body `{"protected": bool}` | publish (and "ask again"); idempotent by host; changed `protected` is a change |
-| `GET /routes` | the poll: every route this app holds, with state, in **one** request per cycle; also "Test connection" (a `401` tells a wrong key without a side effect) |
+| `GET /routes` | the poll: every route this app holds, with state, in **one** request per cycle; the poll only ("Test connection" is `GET /grant`) |
 | `GET /routes/{host}` | one host, after a change, for the page of that site |
+| `GET /grant` (`/api/apps/v1/grant`) | the public part of the grant: domains, name patterns, allowed modes, maximum, routes in use; used for "Test connection" (a `401` tells a wrong key), for "2 of 5 routes" in the settings card, and to **pre-check a name** before publishing |
 | `DELETE /routes/{host}` | unpublish, rename (the old host), delete a site; idempotent (`204` also when gone) |
 
 The answer: `{host, protected, state, reason?, since, certificate: {state, notAfter}}`. Status: `200`, `201` first ask, `202` removal pending, `204` after delete, `400`, `401`, `404` (not this app's host: for `pages` the same as "gone"), `429` with `Retry-After`. **A refusal is a `200` with `state: refused`**, not an error.
@@ -148,9 +149,9 @@ It brings `route_want` and the proxy's state together, idempotently, so a crash 
 | Reason code | Text for the owner | What can be done |
 |---|---|---|
 | `not_in_grant` | The proxy's grant does not list this domain. | change `pages.domain` or the grant |
-| `name_not_allowed` | The name does not fit the pattern of the grant. | rename the site |
+| `name_not_allowed` | The name does not fit the patterns of the grant. | rename the site |
 | `invalid_host` | The host name is not valid. | rename the site |
-| `host_taken` | Another route already uses this host. | rename the site |
+| `host_taken`, `name_taken`, `name_reserved` | This name is not free at the proxy, choose another. | rename the site |
 | `mode_not_allowed` | The grant does not allow public (or protected) routes. | change the choice or the grant |
 | `limit_reached` | The grant allows no more routes. | take another site back or raise the grant |
 | `grant_disabled`, `domain_disabled` | The owner switched this off in the proxy. | the owner, in the proxy |
@@ -160,7 +161,15 @@ It brings `route_want` and the proxy's state together, idempotently, so a crash 
 
 ### The preview host is a route too
 
-The preview host (`preview.<domain>`) points at the same sites port and needs a route like a site: `pages` asks for it with the same `PUT`, **public** (the token and the short cookie are its protection; a sign-in of the proxy in front would be a second login for the owner). It is not a site, so it has no row in `sites`: its state is kept in the settings (`pages.previewRoute`: state, note, checked-at) and shown in the settings card. It is asked when the preview host setting is saved and the client is on.
+The preview host (`preview.<domain>`) points at the same sites port and needs a route like a site: `pages` asks for it with the same `PUT`, **public**, an ordinary ask whose exact label the owner puts into the grant's list of patterns; it counts towards the maximum. It is asked **public** (the token and the short cookie are its protection; a sign-in of the proxy in front would be a second login for the owner). It is not a site, so it has no row in `sites`: its state is kept in the settings (`pages.previewRoute`: state, note, checked-at) and shown in the settings card. It is asked when the preview host setting is saved and the client is on.
+
+### What was settled with the proxy app (2026-11-25)
+
+- A grant holds a **list** of name patterns (an exact label, or a label with at most one `*`). A bare `*` is possible when the owner ticks it knowingly. The proxy still refuses a name that already has a route or is on the owner's reserved list (`name_taken`, `name_reserved`), so `pages` needs no prefix in its site names.
+- The proxy passes the visitor's original `Host` to the sites port, always.
+- A host with a port is never asked for (the client refuses it). No automatic re-ask after `refused` or `removed_by_owner`; "Ask again" is the owner's button. Rename is `DELETE` plus `PUT`, paced.
+- `GET /api/apps/v1/grant` returns the public part of the grant; `pages` plans with it: "Test connection", "2 of 5 routes", and a name pre-check against the patterns and the number in use (the pre-check only warns; the proxy's answer decides).
+- `blocked_by_drift` comes with the state `asked`: the page says "waiting for the proxy's owner" and active polling stops after an hour.
 
 ### Not touched by this contract (stays by hand)
 
@@ -168,7 +177,7 @@ The route of the app itself (`pages.<domain>` to port 8080) is made by the owner
 
 ### Tests (milestone 3)
 
-Against the stand-in: the paths and bodies as listed; idempotent repeats; every state and every reason code is mapped to a chip and a text; no re-ask after `refused` (also `removed_by_owner`); `429` stops everything for `Retry-After` and loses no change; `401` stops the client; unreachable keeps the last state; unpublish is draft at once; rename and delete leave a removal that is retried until `204`; a host the proxy lists that is not ours is not touched; the key is never in an answer or a log line and the stored value is encrypted; budget per minute is held with a backlog. The client class itself is tested against the stand-in over real HTTP.
+Against the stand-in: the paths and bodies as listed (also `GET /grant`: the pre-check of a name, the count in the card); idempotent repeats; every state and every reason code is mapped to a chip and a text; no re-ask after `refused` (also `removed_by_owner`); `429` stops everything for `Retry-After` and loses no change; `401` stops the client; unreachable keeps the last state; unpublish is draft at once; rename and delete leave a removal that is retried until `204`; a host the proxy lists that is not ours is not touched; the key is never in an answer or a log line and the stored value is encrypted; budget per minute is held with a backlog. The client class itself is tested against the stand-in over real HTTP.
 
 ## Hub
 
