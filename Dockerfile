@@ -22,7 +22,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
 # BASE_DATA: the folder for the server's own key file; a volume in the Compose file, so it survives an update (AUTH-04)
-ENV ASPNETCORE_HTTP_PORTS=8080 BASE_DATA=/data
+ENV ASPNETCORE_HTTP_PORTS="8080;8081" BASE_DATA=/data
 RUN mkdir /data && chown $APP_UID /data
 USER $APP_UID
 EXPOSE 8080

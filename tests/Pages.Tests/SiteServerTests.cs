@@ -1,0 +1,245 @@
+using Microsoft.AspNetCore.Http;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Pages.Serving;
+using Pages.Sites;
+
+namespace Pages.Tests;
+
+/// <summary>The sites port against a fake directory and a real folder on disk: what is answered for which host and path, and with which headers.</summary>
+public sealed class SiteServerTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "pages-test-" + Guid.NewGuid().ToString("N"));
+    private readonly Fake _dir = new();
+    private readonly SiteFolders _folders;
+    private readonly SiteServer _server;
+    private readonly IServiceProvider _services = new ServiceCollection().AddLogging().BuildServiceProvider();
+
+    public SiteServerTests()
+    {
+        _folders = new SiteFolders(_root);
+        _dir.Folders = _folders;
+        _server = new SiteServer(_dir, _folders);
+        _dir.Publish("blog", false, new() { ["index.html"] = "<h1>blog</h1>", ["css/site.css"] = "body{}", ["docs/index.html"] = "docs", ["data.bin"] = "xx", ["a.html"] = "a" });
+        _dir.Publish("ext", true, new() { ["index.html"] = "ext" });
+        _dir.Draft("secret", new() { ["index.html"] = "SECRET DRAFT" });
+        // files of a site's folder that must never be served: not in the index, or outside the folder
+        File.WriteAllText(Path.Combine(_folders.Of(_dir.Sites["blog"].Id), ".hidden"), "dot");
+        File.WriteAllText(Path.Combine(_root, "outside.txt"), "OUTSIDE");
+    }
+
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* the temp folder */ } }
+
+    private sealed class Fake : ISiteDirectory
+    {
+        public readonly Dictionary<string, ServedSite> Sites = [];
+        public readonly Dictionary<string, bool> Published = [];
+        public readonly Dictionary<(Guid, string), FileFacts> Files = [];
+        public string? Preview { get; set; }
+        public SiteFolders? Folders;
+        public void Add(string name, bool external, bool published, Dictionary<string, string> files, SiteFolders folders)
+        {
+            var site = new ServedSite(Guid.NewGuid(), name, external);
+            Sites[name] = site; Published[name] = published;
+            foreach (var (path, text) in files)
+            {
+                var bytes = Encoding.UTF8.GetBytes(text);
+                var full = Path.Combine(folders.Of(site.Id), path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                File.WriteAllBytes(full, bytes);
+                Files[(site.Id, path)] = new FileFacts(bytes.Length, ContentTypes.For(path), SHA256.HashData(bytes));
+            }
+        }
+        public void Publish(string n, bool e, Dictionary<string, string> f) => Add(n, e, true, f, Folders!);
+        public void Draft(string n, Dictionary<string, string> f) => Add(n, false, false, f, Folders!);
+        public Task<ServedSite?> FindPublishedAsync(string host, CancellationToken ct)
+        {
+            var name = SiteDirectory.NameOf(host, "example.com");
+            return Task.FromResult(name is not null && Sites.TryGetValue(name, out var s) && Published[name] ? s : null);
+        }
+        public Task<string?> PreviewHostAsync(CancellationToken ct) => Task.FromResult(Preview);
+        public Task<FileFacts?> FindFileAsync(Guid siteId, string path, CancellationToken ct) => Task.FromResult(Files.GetValueOrDefault((siteId, path)));
+    }
+
+    private async Task<(int Status, string Body, IHeaderDictionary Headers)> Get(string host, string path, string method = "GET", string? query = null)
+    {
+        var ctx = new DefaultHttpContext { RequestServices = _services };
+        ctx.Request.Method = method; ctx.Request.Host = new HostString(host); ctx.Request.Path = path;
+        if (query is not null) ctx.Request.QueryString = new QueryString(query);
+        ctx.Response.Body = new MemoryStream();
+        await _server.HandleAsync(ctx);
+        ctx.Response.Body.Position = 0;
+        return (ctx.Response.StatusCode, await new StreamReader(ctx.Response.Body).ReadToEndAsync(), ctx.Response.Headers);
+    }
+
+    [Fact]
+    public async Task A_published_site_answers_under_its_host_and_gives_index_for_folders()
+    {
+        Assert.Equal("<h1>blog</h1>", (await Get("blog.example.com", "/")).Body);
+        Assert.Equal("<h1>blog</h1>", (await Get("blog.example.com", "/index.html")).Body);
+        Assert.Equal("docs", (await Get("blog.example.com", "/docs/")).Body);
+        Assert.Equal("body{}", (await Get("blog.example.com", "/css/site.css")).Body);
+        Assert.Equal("text/css; charset=utf-8", (await Get("BLOG.Example.com", "/css/site.css")).Headers.ContentType);
+    }
+
+    [Fact]
+    public async Task A_folder_without_the_slash_goes_to_the_slash_and_keeps_the_query()
+    {
+        var r = await Get("blog.example.com", "/docs", query: "?x=1");
+        Assert.Equal(301, r.Status);
+        Assert.Equal("/docs/?x=1", r.Headers.Location);
+    }
+
+    [Fact]
+    public async Task A_site_does_not_answer_under_another_host()
+    {
+        Assert.Equal(404, (await Get("other.example.com", "/")).Status);
+        Assert.Equal(404, (await Get("blog.example.org", "/")).Status);
+        Assert.Equal(404, (await Get("example.com", "/")).Status);
+        Assert.Equal(404, (await Get("x.blog.example.com", "/")).Status);
+        Assert.Equal(404, (await Get("", "/")).Status);
+    }
+
+    [Fact]
+    public async Task A_draft_and_an_unknown_name_give_exactly_the_same_answer()
+    {
+        var draft = await Get("secret.example.com", "/");
+        var unknown = await Get("nothing.example.com", "/");
+        Assert.Equal(404, draft.Status);
+        Assert.Equal(unknown.Status, draft.Status);
+        Assert.Equal(unknown.Body, draft.Body);
+        Assert.DoesNotContain("SECRET", draft.Body);
+        Assert.Equal(unknown.Headers.ContentType, draft.Headers.ContentType);
+        Assert.Equal(unknown.Headers.ContentSecurityPolicy, draft.Headers.ContentSecurityPolicy);
+    }
+
+    [Theory]
+    [InlineData("/.hidden")]
+    [InlineData("/%2e%2e/outside.txt")]
+    [InlineData("/../outside.txt")]
+    [InlineData("/css/../../outside.txt")]
+    [InlineData("/..%2foutside.txt")]
+    [InlineData("/.upload-1")]
+    [InlineData("/missing.html")]
+    [InlineData("//index.html")]
+    [InlineData("/css/")]
+    [InlineData("/api/health")]
+    [InlineData("/api/sites")]
+    [InlineData("/base/base.css")]
+    [InlineData("/_preview/abc")]
+    public async Task Dot_files_unindexed_files_and_ways_out_are_not_served(string path)
+    {
+        var r = await Get("blog.example.com", path);
+        Assert.Equal(404, r.Status);
+        Assert.DoesNotContain("OUTSIDE", r.Body);
+        Assert.DoesNotContain("dot", r.Body);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/api/health")]
+    [InlineData("/api/sites")]
+    [InlineData("/base/base.css")]
+    [InlineData("/_preview/abc")]
+    [InlineData("/index.html")]
+    public async Task Every_app_path_asked_on_the_sites_port_gets_the_site_answer_never_the_app(string path)
+    {
+        var r = await Get("app.example.com", path);
+        Assert.Equal(404, r.Status);
+        Assert.Contains("Nothing here.", r.Body);
+    }
+
+    [Fact]
+    public async Task Only_get_and_head_and_never_a_cookie()
+    {
+        foreach (var m in new[] { "POST", "PUT", "DELETE", "PATCH", "OPTIONS" })
+        {
+            var r = await Get("blog.example.com", "/", m);
+            Assert.Equal(405, r.Status);
+            Assert.Equal("GET, HEAD", r.Headers.Allow);
+        }
+        foreach (var path in new[] { "/", "/css/site.css", "/nothing" })
+        {
+            var r = await Get("blog.example.com", path);
+            Assert.False(r.Headers.ContainsKey("Set-Cookie"));
+        }
+        var head = await Get("blog.example.com", "/", "HEAD");
+        Assert.Equal(200, head.Status);
+        Assert.Equal("", head.Body);
+    }
+
+    [Fact]
+    public async Task Every_kind_of_answer_carries_the_headers_and_the_policy()
+    {
+        foreach (var (host, path) in new[] { ("blog.example.com", "/"), ("blog.example.com", "/nothing"), ("nothing.example.com", "/"), ("blog.example.com", "/docs") })
+        {
+            var h = (await Get(host, path)).Headers;
+            Assert.Equal("nosniff", h.XContentTypeOptions);
+            Assert.Equal("no-referrer", h["Referrer-Policy"]);
+            Assert.Equal("DENY", h.XFrameOptions);
+            Assert.Equal("same-origin", h["Cross-Origin-Resource-Policy"]);
+            Assert.Contains("frame-ancestors 'none'", h.ContentSecurityPolicy.ToString());
+            Assert.Contains("form-action 'none'", h.ContentSecurityPolicy.ToString());
+            Assert.DoesNotContain("https:", h.ContentSecurityPolicy.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task The_switch_widens_only_the_source_lists()
+    {
+        Assert.Equal(SiteServer.Csp(false).Replace(" https:", ""), SiteServer.Csp(false));
+        Assert.Equal(SiteServer.Csp(false).Replace("data:;", "data: https:;"), SiteServer.Csp(true));
+        var ext = (await Get("ext.example.com", "/")).Headers.ContentSecurityPolicy.ToString();
+        Assert.Contains("default-src 'self' 'unsafe-inline' data: https:;", ext);
+        Assert.Contains("frame-ancestors 'none'", ext);
+        Assert.Contains("form-action 'none'", ext);
+        Assert.Contains("object-src 'none'", ext);
+    }
+
+    [Fact]
+    public async Task An_unknown_type_is_a_download_and_ranges_and_etags_work()
+    {
+        var bin = await Get("blog.example.com", "/data.bin");
+        Assert.Equal("attachment", bin.Headers.ContentDisposition);
+        Assert.Equal("application/octet-stream", bin.Headers.ContentType);
+        var first = await Get("blog.example.com", "/a.html");
+        Assert.False(string.IsNullOrEmpty(first.Headers.ETag));
+
+        var ctx = new DefaultHttpContext { RequestServices = _services };
+        ctx.Request.Method = "GET"; ctx.Request.Host = new HostString("blog.example.com"); ctx.Request.Path = "/a.html";
+        ctx.Request.Headers.IfNoneMatch = first.Headers.ETag;
+        ctx.Response.Body = new MemoryStream();
+        await _server.HandleAsync(ctx);
+        Assert.Equal(304, ctx.Response.StatusCode);
+
+        var ranged = new DefaultHttpContext { RequestServices = _services };
+        ranged.Request.Method = "GET"; ranged.Request.Host = new HostString("blog.example.com"); ranged.Request.Path = "/index.html";
+        ranged.Request.Headers.Range = "bytes=0-3";
+        ranged.Response.Body = new MemoryStream();
+        await _server.HandleAsync(ranged);
+        Assert.Equal(206, ranged.Response.StatusCode);
+    }
+
+    [Fact]
+    public void The_sites_port_is_told_apart_by_the_local_port_and_nothing_else()
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Connection.LocalPort = SiteServer.Port;
+        ctx.Request.Host = new HostString("app.example.com");
+        Assert.True(SiteServer.IsSitesRequest(ctx));
+        ctx.Connection.LocalPort = 8080;
+        ctx.Request.Host = new HostString("blog.example.com");   // a site's host on the app port is still the app
+        Assert.False(SiteServer.IsSitesRequest(ctx));
+    }
+
+    [Theory]
+    [InlineData("blog.example.com", "example.com", "blog")]
+    [InlineData("blog.localhost:8081", "localhost:8081", "blog")]
+    [InlineData("a.b.example.com", "example.com", null)]
+    [InlineData("example.com", "example.com", null)]
+    [InlineData("blog.example.com", null, null)]
+    [InlineData("blogexample.com", "example.com", null)]
+    [InlineData(".example.com", "example.com", null)]
+    public void The_name_of_a_site_comes_from_the_host(string host, string? domain, string? name) => Assert.Equal(name, SiteDirectory.NameOf(host, domain));
+}

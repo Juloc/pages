@@ -90,6 +90,8 @@ services:
     # only this machine reaches the port; put a reverse proxy with HTTPS in front for anything else
     ports:
       - "127.0.0.1:8080:8080"
+      # the sites port: published sites are served here, chosen by host name (the proxy app routes their names to it)
+      - "127.0.0.1:8081:8081"
     security_opt:
       - no-new-privileges:true
     cap_drop:

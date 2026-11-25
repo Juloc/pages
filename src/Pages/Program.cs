@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Data;
 using Base.Web;
 using Base.Web.Settings;
+using Pages.Serving;
 using Pages.Sites;
 
 // The health check of the container: dotnet Pages.dll health
@@ -18,15 +19,22 @@ builder.AddBase(new BaseAppOptions("pages", "Pages", typeof(Program).Assembly)
     Start = "/",
     Roles = [new AppRole("admin", new Localized("Administrator", "Administration"))],
     Migrations = [MigrationSet.FromAssembly(typeof(Program).Assembly, "app")],
-    Settings = [SettingRule.TextList(SiteEndpoints.RefusedSetting, SettingScope.Instance, maxItems: 100, maxLength: 40)],
+    Settings = [SettingRule.TextList(SiteEndpoints.RefusedSetting, SettingScope.Instance, maxItems: 100, maxLength: 40), .. SitesSettings.Rules],
 });
 // The files of the sites live in the app's data volume (next to the key file), so they are part of its backup.
 builder.Services.AddSingleton(new SiteFolders(Path.Combine(builder.Configuration["BASE_DATA"] ?? "data", "sites")));
 builder.Services.AddSingleton<SiteStore>();
 builder.Services.AddSingleton<SiteFileStore>();
+builder.Services.AddSingleton<SiteDirectory>();
+builder.Services.AddSingleton<ISiteDirectory>(sp => sp.GetRequiredService<SiteDirectory>());
+builder.Services.AddSingleton<Previews>();
+builder.Services.AddSingleton<SiteServer>();
 
 var app = builder.Build();
 await app.StartBaseAsync();
+// The split by port comes first, before any middleware of the base: what arrives on the sites port never meets the app's pipeline,
+// whatever its Host header or path says. Sites are only served there; the app is only served on its own port.
+app.MapWhen(ctx => SiteServer.IsSitesRequest(ctx), sites => sites.Run(app.Services.GetRequiredService<SiteServer>().HandleAsync));
 app.UseBase();
 app.MapBase();
 app.MapSites();
