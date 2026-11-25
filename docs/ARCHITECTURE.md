@@ -105,3 +105,14 @@ Only security-critical and pure logic. **Split by port:** every app path (`/`, `
 ## Decisions (orchestrator, 2026-11-25)
 
 1. Proxy interface as above. 2. One domain suffix as a setting in 1.0. 3. One process, two listeners. 4. The preview's different storage behaviour is accepted and shown in one line.
+
+## Result of the sandbox experiment (2026-11-25, run in the Browser pane of the desktop app, Chromium; milestone 1d)
+
+Question: what does a document with `Content-Security-Policy: sandbox allow-scripts` (opaque origin) do on the app's own origin? Tried with a throwaway route (not committed), signed in:
+
+- Control, no sandbox: the page's script loaded and `fetch('/api/sites')` answered 200 (the session cookie is sent).
+- **Sandboxed (any source list, also `*`): the page's `<script src>` from the same server was blocked** (`net::ERR_BLOCKED_BY_CLIENT`, also with `Cross-Origin-Resource-Policy: cross-origin` on the script), and an inline script that ran in the sandbox got **`TypeError: Failed to fetch` for every request to the app, `/api` and a plain route alike**.
+- So the claim holds in a stronger form than expected: the cookie is not the only problem; a sandboxed preview on the app origin loads **none** of its own files (CSS, scripts, XHR) without CORS headers on every response. Which part is browser rule and which part the Browser pane's own blocking of `null` origins was not separated (no second browser tried).
+- Also found: the base sets `X-Frame-Options: DENY`, `frame-ancestors 'none'`, a CSP of `script-src 'self'; style-src 'self'` (no inline style or script of a site) and `Cross-Origin-Resource-Policy: same-origin` on every answer. A preview of a site would have to overwrite all four per response (an endpoint can overwrite them; shown by the experiment), and a framed preview inside the app is not possible without `frame-ancestors 'self'`.
+
+**Consequence:** the preview by token on the app port with `sandbox` is not a working design as written. Proposal (to be decided by the orchestrator): the preview is served by the **sites port** (the origin the live site has, a different origin from the app, same pipeline, same headers) under `/_preview/<token>/…`, token as designed (256-bit, hash stored, bound to the site, 10 minutes, renewable), opened by the app in a new tab. No sandbox needed because the site is on its own origin exactly as when live, so what the owner sees is what visitors get. Costs: it needs the sites port (milestone 2), so 1d moves behind it.
