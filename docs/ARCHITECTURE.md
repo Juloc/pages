@@ -41,7 +41,7 @@ create table site_file (                   -- index of the folder, for limits an
   primary key (site_id, path)
 );
 ```
-Accounts, sessions, audit and settings come from the base. The domain suffix, the list of refused names and the proxy app's address and key are **settings**, not code. No `api_key` table in 1.0: the agent door will use the base's own doors (`BaseAppOptions.Doors`) and bring its table then.
+Accounts, sessions, audit and settings come from the base. The domain suffix, the preview host, the list of refused names and the proxy app's address and key are **settings**, not code. No `api_key` table in 1.0: the agent door will use the base's own doors (`BaseAppOptions.Doors`) and bring its table then.
 
 **Names:** lowercase letters, digits, `-`; 1-40; not starting or ending with `-`; refused: the app's own label, `www`, the labels of the family's apps (setting), plus whatever the proxy's limits refuse.
 
@@ -64,8 +64,14 @@ Accounts, sessions, audit and settings come from the base. The domain suffix, th
 2. Unknown or draft: one plain default page, status 404, same body for both (a draft's existence does not leak).
 3. Path: normalise as above; `/` and any folder get `index.html`; no listing; no match is 404. Only GET and HEAD; ranges and `ETag` (from `sha256`) supported.
 4. Headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'self' 'unsafe-inline' data:; frame-ancestors 'none'; form-action 'none'`. Per site a switch `external` (off by default, "may load from other servers": fonts, pictures, scripts from elsewhere) widens **only the source lists** (`https:` in the fetch directives) and keeps `frame-ancestors 'none'` and `form-action 'none'`. Next to the switch the app shows why a site with a font from elsewhere is broken without it, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy` empty, `Cache-Control: no-cache` with `ETag`. HSTS is the proxy's.
-5. No cookie is ever set or read on this port. The app's session cookie is `__Host-` and scoped to the app's own host, so it is never sent to a site's host.
-6. **Preview** lives on the **app port** at `/preview/<token>/…`, outside `/api`, **without the session cookie playing any part** (a sandboxed document has an opaque origin, so its sub-requests would not carry the `SameSite=Strict` cookie and would get 401; this is expected, to be **confirmed by running** in milestone 1 before relying on it). The signed-in administrator asks `POST /api/sites/{id}/preview` for a link; the app makes a random 256-bit token, stores only its hash, bound to the site, valid 10 minutes, renewable. Responses carry `Content-Security-Policy: sandbox allow-scripts`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and the other headers. One single check for the whole prefix; no path under `/preview` answers without a valid token, and a token of site A never shows site B. The preview behaves differently from the live site for same-origin storage; the app says so in one line under the preview.
+5. No cookie is ever set or read on this port, **with one exception: the preview host** (below). A site's own host never looks at a cookie or at `/_preview`. The app's session cookie is `__Host-` and scoped to the app's own host, so it is never sent to a site's host.
+6. **Preview (decided by the orchestrator 2026-11-25, after the experiment at the end of this page; built after the sites port, milestone 2).** It lives on the **sites port, on a host of its own, at the root**, not under a path prefix (a site with root-absolute links such as `/style.css` would break under `/_preview/<token>/…`, and a preview under a published site's host would share that site's origin).
+   - One **setting, the preview host** (for example `preview.<suffix>`), routed to the sites port like a site. Without it there is no preview and the app says so in one line.
+   - The signed-in administrator asks `POST /api/sites/{id}/preview` for a link: a random 256-bit token (hash stored, bound to the site, valid 10 minutes). The link is `https://<preview host>/_preview/<token>`.
+   - That request, **and only on the preview host**, sets a host-only cookie `__Host-preview` (`HttpOnly`, `Secure`, `SameSite=Lax`, 10 minutes) and redirects to `/`. From then on the preview host serves that draft at the root, chosen by the cookie; one preview at a time per browser.
+   - Everything else as on the sites port: the same headers and content policy as the live site (so the preview behaves like the live site), plus `Cache-Control: no-store` and `X-Robots-Tag: noindex`. Without a valid cookie the preview host answers the default 404. The preview host never serves a published site's files by its own name.
+   - **The one exception** to "the sites port never sets or reads a cookie": the preview needs a state that follows relative and root-absolute links, and the token in the URL cannot. Reason it is acceptable: the cookie is host-only on a host that serves nothing but previews, it grants read of one draft of the owner's own site for 10 minutes, and no other host looks at it.
+   - Storage behaviour matches the live site (own origin), so the earlier one-line warning about different behaviour is not needed.
 
 ## App API (everything the interface does; agents can use it later)
 
@@ -78,7 +84,7 @@ All under `/api`, session or (later) API key, base's forgery checks, administrat
 | `GET /api/sites/{id}/files` | index |
 | `GET/PUT/DELETE /api/sites/{id}/files/{**path}` | read, write (upload or editor save), delete |
 | `POST /api/sites/{id}/move` | rename a file or folder |
-| `POST /api/sites/{id}/preview` | preview link (token) |
+| `POST /api/sites/{id}/preview` | preview link (token); answers that there is no preview when the preview host setting is empty |
 | `PATCH /api/sites/{id}` also sets `external` | the switch |
 | `POST /api/sites/{id}/publish` · `/unpublish` | state change plus the proxy request |
 | `GET /api/sites/{id}/route` | route state and, when not automatic, the hand instruction |
@@ -100,11 +106,11 @@ Base's sign-in with the hub, silent when opened there; own form kept; role from 
 
 ## What is tested
 
-Only security-critical and pure logic. **Split by port:** every app path (`/`, `/api/health`, `/api/sites`, `/base/…`, `/preview/…`) asked on the sites port gets the site answer (404 default page), never the app; no site content is reachable on the app port except through the preview. **Preview:** no path under `/preview` answers without a valid token; a token of site A never shows site B; expiry. **`external`** changes only the source lists of the policy. Also: path normalisation (traversal, dot-files, separators, long names, Unicode), limit accounting (replace, concurrent writes), content-type choice, host lookup (draft versus unknown give the same answer, port stripping, case), header set on every response kind, and that the sites port sends and accepts no cookie. Everything else by running it at phone width and wide, light and dark.
+Only security-critical and pure logic. **Split by port:** every app path (`/`, `/api/health`, `/api/sites`, `/base/…`, `/preview/…`) asked on the sites port gets the site answer (404 default page), never the app; no site content is reachable on the app port except through the preview. **Preview:** no path on the preview host answers without a valid cookie; a token is single-purpose (site A never shows site B); the cookie is ignored on every other host and `/_preview` is just a 404 on them; an expired token and an expired cookie are refused. **`external`** changes only the source lists of the policy. Also: path normalisation (traversal, dot-files, separators, long names, Unicode), limit accounting (replace, concurrent writes), content-type choice, host lookup (draft versus unknown give the same answer, port stripping, case), header set on every response kind, and that the sites port sends and accepts no cookie. Everything else by running it at phone width and wide, light and dark.
 
 ## Decisions (orchestrator, 2026-11-25)
 
-1. Proxy interface as above. 2. One domain suffix as a setting in 1.0. 3. One process, two listeners. 4. The preview's different storage behaviour is accepted and shown in one line.
+1. Proxy interface as above. 2. One domain suffix as a setting in 1.0. 3. One process, two listeners. 4. Preview: on the sites port, on a preview host, cookie-based, as in item 6 of Serving (replaces the first design, a token path with sandbox on the app port).
 
 ## Result of the sandbox experiment (2026-11-25, run in the Browser pane of the desktop app, Chromium; milestone 1d)
 
@@ -115,4 +121,4 @@ Question: what does a document with `Content-Security-Policy: sandbox allow-scri
 - So the claim holds in a stronger form than expected: the cookie is not the only problem; a sandboxed preview on the app origin loads **none** of its own files (CSS, scripts, XHR) without CORS headers on every response. Which part is browser rule and which part the Browser pane's own blocking of `null` origins was not separated (no second browser tried).
 - Also found: the base sets `X-Frame-Options: DENY`, `frame-ancestors 'none'`, a CSP of `script-src 'self'; style-src 'self'` (no inline style or script of a site) and `Cross-Origin-Resource-Policy: same-origin` on every answer. A preview of a site would have to overwrite all four per response (an endpoint can overwrite them; shown by the experiment), and a framed preview inside the app is not possible without `frame-ancestors 'self'`.
 
-**Consequence:** the preview by token on the app port with `sandbox` is not a working design as written. Proposal (to be decided by the orchestrator): the preview is served by the **sites port** (the origin the live site has, a different origin from the app, same pipeline, same headers) under `/_preview/<token>/…`, token as designed (256-bit, hash stored, bound to the site, 10 minutes, renewable), opened by the app in a new tab. No sandbox needed because the site is on its own origin exactly as when live, so what the owner sees is what visitors get. Costs: it needs the sites port (milestone 2), so 1d moves behind it.
+**Consequence:** the preview by token on the app port with `sandbox` is not a working design as written. The orchestrator decided (2026-11-25) on a preview host on the sites port at the root with a short cookie, see Serving item 6. The first proposal, kept for the record: the preview is served by the **sites port** (the origin the live site has, a different origin from the app, same pipeline, same headers) under `/_preview/<token>/…`, token as designed (256-bit, hash stored, bound to the site, 10 minutes, renewable), opened by the app in a new tab. No sandbox needed because the site is on its own origin exactly as when live, so what the owner sees is what visitors get. Costs: it needs the sites port (milestone 2), so 1d moves behind it.
