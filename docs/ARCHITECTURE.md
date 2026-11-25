@@ -108,6 +108,13 @@ Base's sign-in with the hub, silent when opened there; own form kept; role from 
 
 Only security-critical and pure logic. **Split by port:** every app path (`/`, `/api/health`, `/api/sites`, `/base/…`, `/preview/…`) asked on the sites port gets the site answer (404 default page), never the app; no site content is reachable on the app port except through the preview. **Preview:** no path on the preview host answers without a valid cookie; a token is single-purpose (site A never shows site B); the cookie is ignored on every other host and `/_preview` is just a 404 on them; an expired token and an expired cookie are refused. **`external`** changes only the source lists of the policy. Also: path normalisation (traversal, dot-files, separators, long names, Unicode), limit accounting (replace, concurrent writes), content-type choice, host lookup (draft versus unknown give the same answer, port stripping, case), header set on every response kind, and that the sites port sends and accepts no cookie. Everything else by running it at phone width and wide, light and dark.
 
+## As built (milestone 2)
+
+- The sites branch is `app.MapWhen` on `Connection.LocalPort == 8081`, before `UseBase`; it builds its own headers and does not use the base's. The file index is asked per request (one row), the site by host from a 5 second cache.
+- Settings are `pages.domain` and `pages.previewHost` (a port may follow, so `localhost:8081` works for trying on one machine); the host name of a site is computed, not stored.
+- Preview tokens live in the table `previews` (`link` once, `session` for the cookie).
+- Not built yet: the repair of differences between folder and index at start, the proxy client (milestone 3).
+
 ## Decisions (orchestrator, 2026-11-25)
 
 1. Proxy interface as above. 2. One domain suffix as a setting in 1.0. 3. One process, two listeners. 4. Preview: on the sites port, on a preview host, cookie-based, as in item 6 of Serving (replaces the first design, a token path with sandbox on the app port).

@@ -82,7 +82,7 @@ function run(me) {
 
   /* ---------- one site and its files ---------- */
   async function sitePage({ id }) {
-    const [site, files] = await Promise.all([api('GET', '/api/sites/' + encodeURIComponent(id)), api('GET', `/api/sites/${encodeURIComponent(id)}/files`)]);
+    const [site, files, route] = await Promise.all([api('GET', '/api/sites/' + encodeURIComponent(id)), api('GET', `/api/sites/${encodeURIComponent(id)}/files`), api('GET', `/api/sites/${encodeURIComponent(id)}/route`)]);
     const base = `/api/sites/${site.id}/files/`;
     const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
     const refresh = () => pages.refresh();
@@ -173,6 +173,31 @@ function run(me) {
         h('span', { class: 'row-end' }, text ? h('button', { class: 'btn ghost icon-only', type: 'button', 'aria-label': t('common.edit'), onclick: () => editFile(f) }, icon('edit')) : null, more)));
     };
 
+    /* ---------- publishing: the state, the host name, and what to do by hand until the proxy app does it ---------- */
+    const setState = async (publish) => {
+      try { await api('POST', `/api/sites/${site.id}/${publish ? 'publish' : 'unpublish'}`); toast(t(publish ? 'sites.nowPublished' : 'sites.nowDraft'), { kind: 'ok' }); refresh(); } catch (e) { failed(e); }
+    };
+    const preview = async () => {
+      // the window is opened first, by the click, so that no pop-up blocker stops it; the address comes after
+      const win = window.open('about:blank', '_blank');
+      try { const r = await api('POST', `/api/sites/${site.id}/preview`); if (win) { win.opener = null; win.location.href = r.url; } else toast(t('sites.previewBlocked'), { kind: 'danger' }); }
+      catch (e) { if (win) win.close(); failed(e); }
+    };
+    const routeChip = { none: ['sites.route.none', 'neutral'], asked: ['sites.route.asked', 'accent'], active: ['sites.route.active', 'ok'], refused: ['sites.route.refused', 'danger'], cert_pending: ['sites.route.cert', 'accent'] }[route.state] || ['sites.route.none', 'neutral'];
+    const published = site.state === 'published';
+    const publishCard = () => h('section', { class: 'card stack' },
+      h('div', { class: 'cluster between' }, h('h2', { class: 'card-title', text: t('sites.publishing') }),
+        h('span', { class: 'cluster' }, published ? badge(t('sites.published'), 'ok') : badge(t('sites.draft'), 'accent'), badge(t(routeChip[0]), routeChip[1]))),
+      h('p', { class: 'muted', text: published ? t('sites.publishedText') : t('sites.draftText') }),
+      route.host ? h('dl', { class: 'facts' }, h('dt', { text: t('sites.host') }), h('dd', null, h('code', { text: route.host }))) : h('p', { class: 'muted', text: t('sites.noDomain') }),
+      published && route.state === 'none' ? h('div', { class: 'notice' }, icon('info'), h('div', null,
+        h('p', { text: t('sites.byHand') }),
+        route.host ? h('p', null, h('code', { text: t('sites.byHandRoute', { host: route.host, port: route.sitesPort }) })) : null)) : null,
+      h('div', { class: 'cluster' },
+        published ? h('button', { class: 'btn outline', type: 'button', onclick: () => setState(false) }, t('sites.unpublish')) : h('button', { class: 'btn primary', type: 'button', onclick: () => setState(true) }, icon('check'), t('sites.publish')),
+        route.previewAvailable ? h('button', { class: 'btn outline', type: 'button', onclick: preview }, icon('external'), t('sites.preview')) : null),
+      route.previewAvailable ? null : h('p', { class: 'muted', text: t('sites.previewNone') }));
+
     const external = switchField({ label: t('sites.external'), hint: t('sites.externalHint'), name: 'external', checked: site.external,
       onchange: async (e) => { try { await api('PATCH', '/api/sites/' + site.id, { external: e.target.checked }); toast(t('common.saved'), { kind: 'ok' }); } catch (err) { e.target.checked = !e.target.checked; failed(err); } } });
 
@@ -182,9 +207,9 @@ function run(me) {
         h('button', { class: 'btn ghost icon-only', type: 'button', 'aria-label': t('sites.rename'), title: t('sites.rename'), onclick: rename }, icon('edit')),
         h('button', { class: 'btn ghost icon-only danger', type: 'button', 'aria-label': t('common.delete'), title: t('common.delete'), onclick: remove }, icon('trash')),
       ],
-      body: h('div', { class: 'page stack' },
+      body: h('div', { class: 'page stack' }, publishCard(),
         h('section', { class: 'card stack' },
-          h('div', { class: 'cluster between' }, h('h2', { class: 'card-title', text: t('files.title') }), site.state === 'published' ? badge(t('sites.published'), 'ok') : badge(t('sites.draft'), 'accent')),
+          h('h2', { class: 'card-title', text: t('files.title') }),
           h('div', { class: 'cluster' },
             h('button', { class: 'btn primary', type: 'button', onclick: () => filesInput.click() }, icon('plus'), t('files.upload')),
             h('button', { class: 'btn outline', type: 'button', onclick: () => folderInput.click() }, icon('folder'), t('files.uploadFolder')),
@@ -198,11 +223,33 @@ function run(me) {
     };
   }
 
+  /* ---------- the app's own settings of the installation: the domain and the preview host ---------- */
+  function pagesCard() {
+    const form = h('form', { class: 'form' },
+      field({ label: t('settings.domain'), name: 'domain', maxlength: 200, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('settings.domainHint') }),
+      field({ label: t('settings.previewHost'), name: 'previewHost', maxlength: 200, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('settings.previewHostHint') }),
+      h('div', { class: 'cluster' }, h('button', { class: 'btn primary', type: 'submit' }, t('common.save'))));
+    api('GET', '/api/instance-settings').then((r) => {
+      form.elements.domain.value = (r.settings && r.settings['pages.domain']) || '';
+      form.elements.previewHost.value = (r.settings && r.settings['pages.previewHost']) || '';
+    }).catch(failed);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); clearErrors(form);
+      const v = formValues(form);
+      try {
+        await api('PUT', '/api/instance-settings/pages.domain', { value: v.domain.trim().toLowerCase() });
+        await api('PUT', '/api/instance-settings/pages.previewHost', { value: v.previewHost.trim().toLowerCase() });
+        toast(t('common.saved'), { kind: 'ok' });
+      } catch (err) { if (err instanceof ApiError && err.code === 'setting.invalid') toast(t('settings.hostInvalid'), { kind: 'danger' }); else failed(err); }
+    });
+    return h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('settings.sites') }), form);
+  }
+
   /* ---------- settings: the cards of the base, with the app's own in between ---------- */
   function settingsPage(me) {
     return {
       title: t('settings.title'),
-      body: h('div', { class: 'page narrow stack l' }, appearanceCard(), securityCard(me), devicesCard(), historyCard(),
+      body: h('div', { class: 'page narrow stack l' }, appearanceCard(), me.roles.includes('admin') ? pagesCard() : null, securityCard(me), devicesCard(), historyCard(),
         me.roles.includes('admin') ? peopleCard(me) : null, me.roles.includes('admin') ? hubCard(me) : null,
         me.roles.includes('admin') ? installationCard() : null, aboutCard(me)),
     };
