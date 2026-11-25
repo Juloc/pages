@@ -52,7 +52,7 @@ Accounts, sessions, audit and settings come from the base. The domain suffix, th
 ## Upload and path safety
 
 - Normalise every path: split on `/`, refuse empty, `.`, `..`, absolute, backslash, NUL, control characters, a leading dot segment (**no dot-files**), names over 255 bytes or paths over 1024.
-- Resolve to a full path and check it is still inside the site folder; refuse symlinks (never create them; archives are not unpacked in 1.0).
+- Resolve to a full path and check it is still inside the site folder; refuse a path whose file or any parent inside the site folder is a link (never create links; archives are not unpacked in 1.0). **Planned, not built yet.**
 - The base's guard limits bodies to 64 KiB unless a path is listed exactly. `PUT /api/sites/{id}/files/{**path}` declares its own limit through the per-endpoint body limit (base 0.3.4); the guard is not worked around.
 - Limits checked **before and while** writing (stream with a counter, stop at the limit, delete the partial file): 50 MB per file, 200 MB and 2000 files per site. A replaced file counts its difference.
 - Write to a temp file in the same folder, then rename (a visitor never sees half a file); update `site_file` and the totals in one transaction.
@@ -60,7 +60,7 @@ Accounts, sessions, audit and settings come from the base. The domain suffix, th
 
 ## Serving (sites port)
 
-1. Take `Host`, lower-case, strip port. Look up `site` where `host` matches and `state = 'published'`. Cached for a few seconds; invalidated on change.
+1. Take `Host`, lower-case. As built the port is **kept** and compared as sent (the settings may carry a port for trying on one machine); behind the proxy the host has no port. What the proxy must pass and what the app does with a forwarded host is to be written down (open item). Look up `site` where `host` matches and `state = 'published'`. Cached for a few seconds; invalidated on change.
 2. Unknown or draft: one plain default page, status 404, same body for both (a draft's existence does not leak).
 3. Path: normalise as above; `/` and any folder get `index.html`; no listing; no match is 404. Only GET and HEAD; ranges and `ETag` (from `sha256`) supported.
 4. Headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'self' 'unsafe-inline' data:; frame-ancestors 'none'; form-action 'none'`. Per site a switch `external` (off by default, "may load from other servers": fonts, pictures, scripts from elsewhere) widens **only the source lists** (`https:` in the fetch directives) and keeps `frame-ancestors 'none'` and `form-action 'none'`. Next to the switch the app shows why a site with a font from elsewhere is broken without it, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy` empty, `Cache-Control: no-cache` with `ETag`. HSTS is the proxy's.
@@ -106,7 +106,7 @@ Base's sign-in with the hub, silent when opened there; own form kept; role from 
 
 ## What is tested
 
-Only security-critical and pure logic. **Split by port:** every app path (`/`, `/api/health`, `/api/sites`, `/base/…`, `/preview/…`) asked on the sites port gets the site answer (404 default page), never the app; no site content is reachable on the app port except through the preview. **Preview:** no path on the preview host answers without a valid cookie; a token is single-purpose (site A never shows site B); the cookie is ignored on every other host and `/_preview` is just a 404 on them; an expired token and an expired cookie are refused. **`external`** changes only the source lists of the policy. Also: path normalisation (traversal, dot-files, separators, long names, Unicode), limit accounting (replace, concurrent writes), content-type choice, host lookup (draft versus unknown give the same answer, port stripping, case), header set on every response kind, and that the sites port sends and accepts no cookie. Everything else by running it at phone width and wide, light and dark.
+Only security-critical and pure logic. **Split by port:** every app path (`/`, `/api/health`, `/api/sites`, `/base/…`, `/preview/…`) asked on the sites port gets the site answer (404 default page), never the app; no site content is reachable on the app port (the preview is on the sites port). **Preview:** no path on the preview host answers without a valid cookie; a token is single-purpose (site A never shows site B); the cookie is ignored on every other host and `/_preview` is just a 404 on them; an expired token and an expired cookie are refused. **`external`** changes only the source lists of the policy. Also: path normalisation (traversal, dot-files, separators, long names, Unicode), limit accounting (replace, concurrent writes), content-type choice, host lookup (draft versus unknown give the same answer, port stripping, case), header set on every response kind, and that the sites port sends and accepts no cookie. Everything else by running it at phone width and wide, light and dark.
 
 ## As built (milestone 2)
 
@@ -129,3 +129,7 @@ Question: what does a document with `Content-Security-Policy: sandbox allow-scri
 - Also found: the base sets `X-Frame-Options: DENY`, `frame-ancestors 'none'`, a CSP of `script-src 'self'; style-src 'self'` (no inline style or script of a site) and `Cross-Origin-Resource-Policy: same-origin` on every answer. A preview of a site would have to overwrite all four per response (an endpoint can overwrite them; shown by the experiment), and a framed preview inside the app is not possible without `frame-ancestors 'self'`.
 
 **Consequence:** the preview by token on the app port with `sandbox` is not a working design as written. The orchestrator decided (2026-11-25) on a preview host on the sites port at the root with a short cookie, see Serving item 6. The first proposal, kept for the record: the preview is served by the **sites port** (the origin the live site has, a different origin from the app, same pipeline, same headers) under `/_preview/<token>/…`, token as designed (256-bit, hash stored, bound to the site, 10 minutes, renewable), opened by the app in a new tab. No sandbox needed because the site is on its own origin exactly as when live, so what the owner sees is what visitors get. Costs: it needs the sites port (milestone 2), so 1d moves behind it.
+
+## Accepted for 1.0 after the review (2026-11-25)
+
+- **One preview origin for all drafts.** A script in draft A can, within the ten minutes of its cookie, reach what the preview host shows afterwards, and a tab of A left open can read the preview of draft B once the cookie points to B (a service worker is closed by `worker-src 'none'` and `Clear-Site-Data`, the open tab is not). Between two drafts of the same owner this is accepted: the owner is the only author. **Precondition for anyone else publishing:** a preview origin per site (and, as already written, a registrable domain of its own for sites, or no scripts).
