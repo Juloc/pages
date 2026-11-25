@@ -29,6 +29,7 @@ builder.Services.AddSingleton<SiteStore>();
 builder.Services.AddSingleton<SiteFileStore>();
 builder.Services.AddSingleton(sp => SitesDb.Create(sp.GetRequiredService<IConfiguration>()["BASE_DB"] ?? throw new InvalidOperationException("BASE_DB is missing."), sp.GetRequiredService<IConfiguration>()["BASE_DB_PASSWORD_FILE"]));
 builder.Services.AddSingleton<SitesLimiter>();
+builder.Services.AddSingleton<HubFraming>();
 builder.Services.AddSingleton<SiteDirectory>();
 builder.Services.AddSingleton<ISiteDirectory>(sp => sp.GetRequiredService<SiteDirectory>());
 builder.Services.AddSingleton<IPreviewStore>(sp => new PreviewStore(sp.GetRequiredService<SitesDb>(), TimeProvider.System));
@@ -52,6 +53,8 @@ app.Use(async (ctx, next) =>
     }
     await next(ctx);
 });
+// The hub may frame the app (only while a hub is connected, and only on this port: the sites branch ended above).
+app.Use((ctx, next) => app.Services.GetRequiredService<HubFraming>().InvokeAsync(ctx, () => next(ctx)));
 // Routing is written down here, after the two branches above and before the base: an endpoint that answers by itself cannot run on the sites port.
 app.UseRouting();
 app.UseBase();

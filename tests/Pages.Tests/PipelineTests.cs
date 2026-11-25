@@ -202,4 +202,62 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Equal("application/octet-stream", read.Content.Headers.ContentType?.MediaType);
         Assert.Contains("attachment", read.Content.Headers.ContentDisposition?.ToString());
     }
+
+    [Fact]
+    public async Task The_app_describes_itself_and_the_accent_is_the_one_of_the_style_sheet()
+    {
+        var about = await Send(HttpMethod.Get, "/api/about");        // no session needed
+        Assert.Equal(HttpStatusCode.OK, about.StatusCode);
+        var j = await Json(about);
+        Assert.Equal("pages", j.GetProperty("id").GetString());
+        Assert.Equal("Pages", j.GetProperty("name").GetString());
+        Assert.Equal("globe", j.GetProperty("icon").GetString());
+        Assert.Equal("/", j.GetProperty("start").GetString());
+        Assert.Equal(["admin"], j.GetProperty("roles").EnumerateArray().Select(r => r.GetProperty("key").GetString()).ToArray());
+        Assert.Contains("static", j.GetProperty("description").GetProperty("en").GetString()!, StringComparison.OrdinalIgnoreCase);
+        Assert.False(string.IsNullOrWhiteSpace(j.GetProperty("description").GetProperty("de").GetString()));
+        // the same number as --accent-hue in the style sheet (COLOR-01)
+        var css = File.ReadAllText(Path.Combine(Root(), "src", "Pages", "wwwroot", "app.css"));
+        var hue = int.Parse(System.Text.RegularExpressions.Regex.Match(css, @"--accent-hue:\s*(\d+)").Groups[1].Value);
+        Assert.Equal(hue, j.GetProperty("accentHue").GetInt32());
+        Assert.True(File.Exists(Path.Combine(Root(), "src", "Pages", "wwwroot", "icon.svg")));
+    }
+
+    private static string Root()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "Pages.slnx"))) return d.FullName;
+        throw new InvalidOperationException("Pages.slnx not found");
+    }
+
+    [Fact]
+    public async Task The_hub_may_frame_the_app_only_while_a_hub_is_connected_and_never_a_site()
+    {
+        static string Ancestors(HttpResponseMessage r) => string.Join(" ", r.Headers.TryGetValues("Content-Security-Policy", out var v) ? v : []).Split("; ").First(x => x.StartsWith("frame-ancestors"));
+
+        // no hub: nobody frames anything
+        var plain = await Send(HttpMethod.Get, "/");
+        Assert.Equal("frame-ancestors 'none'", Ancestors(plain));
+        Assert.True(plain.Headers.Contains("X-Frame-Options"));
+
+        // a hub that is connected and switched on: its origin next to the app's own, on the app port (page and API alike)
+        using (var scope = _app.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<Base.Web.HubSettingsStore>().SaveAsync("http://localhost:5999", "pages", "a-test-secret-0000", enabled: true);
+        await Task.Delay(TimeSpan.FromSeconds(6));                    // the short memory of the answer
+        var framed = await Send(HttpMethod.Get, "/");
+        Assert.Equal("frame-ancestors 'self' http://localhost:5999", Ancestors(framed));
+        Assert.False(framed.Headers.Contains("X-Frame-Options"));
+        Assert.Equal("frame-ancestors 'self' http://localhost:5999", Ancestors(await Send(HttpMethod.Get, "/api/health")));
+
+        // the sites port keeps 'none' and DENY, also for a site's host and the default 404
+        var site = await Send(HttpMethod.Get, "/", host: "anything.example.com", port: 8081);
+        Assert.Equal("frame-ancestors 'none'", Ancestors(site));
+        Assert.True(site.Headers.Contains("X-Frame-Options"));
+
+        // a hub that is switched off frames nothing again
+        using (var scope = _app.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<Base.Web.HubSettingsStore>().SaveAsync("http://localhost:5999", "pages", null, enabled: false);
+        await Task.Delay(TimeSpan.FromSeconds(6));
+        Assert.Equal("frame-ancestors 'none'", Ancestors(await Send(HttpMethod.Get, "/")));
+    }
 }
