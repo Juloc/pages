@@ -20,6 +20,7 @@ Updated 2026-11-25 by the project's own chat. Every session updates this page at
   - **Not checked:** a sign-in against a running hub or the base's test hub (the test hub lives inside the base's test project; I did not copy it); the app inside a real hub window in a browser; the hub's own tile built from `/api/about`.
   - Found by looking at the pages: opening `#/settings` directly failed (the settings card used `failed` before it was defined); fixed. The history card showed the raw event names of the new audit entries; texts added.
   - Pictures looked at: settings wide light and phone dark; list of sites phone dark; site page phone light, wide dark; editor on a phone; the sign-in page was not looked at again.
+- **Milestone 3 is designed, not built:** the section "Proxy app" of ARCHITECTURE.md follows the proxy app's contract (its ARCHITECTURE.md, section 11): door, key, states, reason codes, polling, limits, what the page shows. Points that do not fit are with the orchestrator. Waits for a building slot.
 - **Next:** milestone 3 (the proxy app's client) starts after the independent review of the list below. Waits for the orchestrator.
 - Depends on `caddy` 1.1 for the automatic route; the family's plan is in the hub's repository (`docs/BASE.md`).
 

@@ -90,15 +90,85 @@ All under `/api`, session or (later) API key, base's forgery checks, administrat
 | `GET /api/sites/{id}/route` | route state and, when not automatic, the hand instruction |
 | `GET /api/about` · `GET /api/health` | base contract |
 
-## Proxy app (assumption, aligned with the proxy app's plan; paths confirmed by the orchestrator when that milestone is designed)
+## Proxy app (the contract of `caddy`, section 11 of its ARCHITECTURE.md; milestone 3 of `pages`)
 
-`pages` holds one bearer key (a setting, stored encrypted). It sends **only the host and whether the site is public or behind the proxy's sign-in**; it sends no upstream, because the proxy takes the address from the grant the owner made once.
+Read from the proxy app's text (read only). Nothing is built on either side yet; `pages` builds its client against a stand-in it writes itself. **The contract is the proxy app's; this section says how `pages` uses it.**
 
-- `POST …/routes {host, protected}` → `asked`; the proxy later reports a state.
-- `GET …/routes/{host}` → `active | cert_pending | refused (+reason)`. `pages` polls while `asked` or `cert_pending` (background job, backoff) and on page open.
-- `DELETE …/routes/{host}` on unpublish and delete.
+### The door and the key
 
-The client sits behind **one small interface** so the paths change in one place. The proxy enforces its own limits; `pages` never decides what is allowed. If the proxy is unconfigured or away, publish still sets `published`, the route shows `none`, and the **hand instruction** (host, public or protected) is shown. Until the proxy supports this, the hand instruction is the way.
+- One door, `{proxy address}/api/apps/v1`, a bearer key per app: `Authorization: Bearer <key>`, the key looks like `cdy_<id>_<secret>`, is shown once to the owner in the proxy app and is pasted into the settings of `pages`. No session, no `X-Base`, no Origin (the proxy's door never reads cookies).
+- **Where `pages` keeps it:** two instance settings outside the generic rules, like the hub's secret (the base's pattern in `HubSettingsStore`): `pages.proxy.url` (https; plain http only for this machine) and `pages.proxy.key` (encrypted with the base's `SecretBox` under an owner id of its own, never sent to a browser, never in a log or an answer; the card shows only "key set" and the id part). Switch `pages.proxy.enabled`. Without all three the client does nothing, publishing works as now and the hand instruction shows (CODE-01: the app works alone).
+- Rotating the key is pasting a new one. A `401` stops the client (below).
+
+### Calls (what the stand-in has to speak)
+
+| Call | Used for |
+|---|---|
+| `PUT /routes/{host}` body `{"protected": bool}` | publish (and "ask again"); idempotent by host; changed `protected` is a change |
+| `GET /routes` | the poll: every route this app holds, with state, in **one** request per cycle; also "Test connection" (a `401` tells a wrong key without a side effect) |
+| `GET /routes/{host}` | one host, after a change, for the page of that site |
+| `DELETE /routes/{host}` | unpublish, rename (the old host), delete a site; idempotent (`204` also when gone) |
+
+The answer: `{host, protected, state, reason?, since, certificate: {state, notAfter}}`. Status: `200`, `201` first ask, `202` removal pending, `204` after delete, `400`, `401`, `404` (not this app's host: for `pages` the same as "gone"), `429` with `Retry-After`. **A refusal is a `200` with `state: refused`**, not an error.
+
+The client is one small interface (`IProxyClient`: `PutAsync`, `ListAsync`, `GetAsync`, `DeleteAsync`, returning a typed answer or one of `Unauthorized`, `RateLimited(retryAfter)`, `Unreachable`, `Invalid`), so the paths live in one class and the stand-in is a second class.
+
+### What `pages` stores for a site
+
+New columns on `sites` (a migration in milestone 3): `protected boolean` (public or behind the proxy's sign-in; chosen at publish, default public), `route_state` gets `removing`, `route_note` holds the reason code, `route_since`, `route_checked_at`, `route_want text` (`none | present | absent`: what the owner wants), and a table `route_removals(host, since)` for hosts that must be deleted at the proxy but whose site is already gone (delete of a site, rename). Hosts the proxy lists that `pages` does not know are **not touched** (another app's or the owner's; and `GET /routes` returns only this app's anyway).
+
+### The reconciler (one background job)
+
+It brings `route_want` and the proxy's state together, idempotently, so a crash or a pause loses nothing:
+1. `publish` sets `state = published`, `route_want = present`, `route_state = asked` (if the client is configured) and wakes the job. `unpublish` sets `state = draft` **at once** (the site stops answering here whatever the proxy does) and `route_want = absent`. Rename of a published site: a `route_removals` row for the old host and a new ask. Delete: a `route_removals` row for a published site.
+2. The job sends `PUT` for `present` sites whose route is not yet `asked` at the proxy, `DELETE` for `absent` sites and for `route_removals`, and polls `GET /routes` while any site is `asked`, `cert_pending` or `removing`.
+3. **It never asks again after a `refused`** (the proxy: "the app must not retry without changing something"); that includes `removed_by_owner`, so the owner's deletion in the proxy is not fought. The owner presses "Ask again" (or changes the site) to ask once more.
+
+### How often it asks
+
+- While something is `asked`, `cert_pending` or `removing`: one `GET /routes` every **5 s for the first minute**, then every **30 s** for ten minutes, then every **2 min** (and stops after an hour with a visible "waiting for the proxy" note; opening the site's page or pressing "Check now" asks once more). With nothing waiting: one `GET /routes` every 10 minutes and at start (finds a route the owner removed or a refused grant), to keep the chips true.
+- Limits: 30 requests and 10 changes per minute per key. The job keeps a budget of **20 requests and 8 changes per minute**, one request in flight, and paces a backlog (after a long pause) instead of bursting.
+- **On `429`:** the whole client waits for `Retry-After` (at least 1 s, capped at 5 minutes), no state is changed, the page shows "the proxy is busy, trying again at <time>". Changes are queued in the database (`route_want`), not in memory.
+- **On `401`:** the client stops calling until the key or the address is changed in the settings; the settings card and the site pages show "the proxy refused the key"; nothing about the sites changes.
+- **On `Unreachable` (network, 5xx):** keep the last known state, show "the proxy cannot be reached" with the time of the last good answer, retry with backoff (10 s, 30 s, 1 min, 5 min, then every 5 min). **Publishing never fails because the proxy is away**; the hand instruction stays available.
+- **On `400`:** a bug of `pages` (the host or the body); logged as such, the site shows "the proxy did not accept this host" and the reconciler does not retry.
+
+### What the page shows (chip and one line, German and English, all through `t()`)
+
+| State | Chip | Line |
+|---|---|---|
+| `none` (no client, or draft) | No route | published: the hand instruction, as now |
+| `asked` | Route asked | waiting for the proxy to apply it |
+| `cert_pending` | Certificate pending | the route is live, the certificate is not there yet |
+| `active` | Route active | the site is on the net, with the certificate valid until `notAfter` |
+| `removing` | Route being removed | |
+| `refused` | Route refused | the reason, from the table below, and "Ask again" |
+| (client trouble) | Proxy busy / key refused / not reachable | as above; the last known state stays visible |
+
+| Reason code | Text for the owner | What can be done |
+|---|---|---|
+| `not_in_grant` | The proxy's grant does not list this domain. | change `pages.domain` or the grant |
+| `name_not_allowed` | The name does not fit the pattern of the grant. | rename the site |
+| `invalid_host` | The host name is not valid. | rename the site |
+| `host_taken` | Another route already uses this host. | rename the site |
+| `mode_not_allowed` | The grant does not allow public (or protected) routes. | change the choice or the grant |
+| `limit_reached` | The grant allows no more routes. | take another site back or raise the grant |
+| `grant_disabled`, `domain_disabled` | The owner switched this off in the proxy. | the owner, in the proxy |
+| `removed_by_owner` | The route was removed in the proxy. | "Ask again" |
+| `apply_failed` | The proxy could not apply it (details only in the proxy). | try again later |
+| `blocked_by_drift` | (stays `asked`) The proxy waits for its owner, who sees a banner. | wait; the note says so after a minute |
+
+### The preview host is a route too
+
+The preview host (`preview.<domain>`) points at the same sites port and needs a route like a site: `pages` asks for it with the same `PUT`, **public** (the token and the short cookie are its protection; a sign-in of the proxy in front would be a second login for the owner). It is not a site, so it has no row in `sites`: its state is kept in the settings (`pages.previewRoute`: state, note, checked-at) and shown in the settings card. It is asked when the preview host setting is saved and the client is on.
+
+### Not touched by this contract (stays by hand)
+
+The route of the app itself (`pages.<domain>` to port 8080) is made by the owner in the proxy; the grant's upstream is the sites port only. The proxy must pass the visitor's original `Host` to the sites port (see Forwarded headers).
+
+### Tests (milestone 3)
+
+Against the stand-in: the paths and bodies as listed; idempotent repeats; every state and every reason code is mapped to a chip and a text; no re-ask after `refused` (also `removed_by_owner`); `429` stops everything for `Retry-After` and loses no change; `401` stops the client; unreachable keeps the last state; unpublish is draft at once; rename and delete leave a removal that is retried until `204`; a host the proxy lists that is not ours is not touched; the key is never in an answer or a log line and the stored value is encrypted; budget per minute is held with a backlog. The client class itself is tested against the stand-in over real HTTP.
 
 ## Hub
 
