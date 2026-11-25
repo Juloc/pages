@@ -29,6 +29,23 @@ public static class SitePaths
         return path;
     }
 
+    /// <summary>
+    /// Like <see cref="Resolve"/>, and also null when the file or any folder on the way inside the site's folder is a link (the app never makes one; a link
+    /// that got there some other way is not followed).
+    /// </summary>
+    public static string? ResolveReal(string siteFolder, string normalized)
+    {
+        var full = Resolve(siteFolder, normalized);
+        if (full is null) return null;
+        var root = Path.GetFullPath(siteFolder);
+        for (var p = full; p.Length > root.Length; p = Path.GetDirectoryName(p)!)
+        {
+            FileSystemInfo info = Directory.Exists(p) ? new DirectoryInfo(p) : new FileInfo(p);
+            if (info.Exists && (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))) return null;
+        }
+        return full;
+    }
+
     private static bool IsPaired(string s)
     {
         for (var i = 0; i < s.Length; i++)

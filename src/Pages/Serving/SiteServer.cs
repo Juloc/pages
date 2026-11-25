@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Net.Http.Headers;
 using Pages.Sites;
 
@@ -7,12 +6,19 @@ namespace Pages.Serving;
 /// <summary>
 /// The sites port: its own small pipeline that answers for published sites by the host name and for nothing else. It knows nothing of sessions, the
 /// API or the app's pages, sets and reads no cookie (the preview host is the one exception, see <see cref="Previews"/>), and answers a draft, an unknown
-/// name and a foreign host with the same page. The split from the app is made by the local port of the connection, first in the pipeline (<see cref="IsSitesRequest"/>).
+/// name and a foreign host with the same page. The split from the app is made by the local port of the connection, first in the pipeline (<see cref="Branch"/>).
+/// Forwarded headers are not applied here: the host is the <c>Host</c> header as the proxy passes it (it has to pass the original one).
 /// </summary>
-public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Previews? previews = null)
+public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Previews? previews = null, ILogger<SiteServer>? log = null, SitesLimiter? limiter = null)
 {
-    /// <summary>The port the sites are served on (the app has its own).</summary>
-    public const int Port = 8081;
+    /// <summary>The ports are bound in code (Program.cs), not by the environment: the app is only on <see cref="AppPort"/>, the sites only on <see cref="Port"/>.</summary>
+    public const int AppPort = 8080, Port = 8081;
+
+    public enum Branch { App, Sites, Nothing }
+
+    /// <summary>Which pipeline a connection belongs to, by its local port and by nothing else. Any port that is neither is nothing (404), so the split never fails open.</summary>
+    public static Branch BranchOf(HttpContext ctx, int appPort = AppPort, int sitesPort = Port) =>
+        ctx.Connection.LocalPort == sitesPort ? Branch.Sites : ctx.Connection.LocalPort == appPort ? Branch.App : Branch.Nothing;
 
     public static bool IsSitesRequest(HttpContext ctx, int port = Port) => ctx.Connection.LocalPort == port;
 
@@ -20,63 +26,87 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
         "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Not found</title>" +
         "<body style=\"font:1.1rem system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0\"><p>Nothing here.</p>";
 
-    /// <summary>The content policy of a site: its own files and inline code; with the switch also other servers over https. Never framed, never a form to elsewhere.</summary>
-    public static string Csp(bool external) =>
-        $"default-src 'self' 'unsafe-inline' data:{(external ? " https:" : "")}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'";
-
-    public static void SetHeaders(HttpContext ctx, bool external)
+    /// <summary>
+    /// The content policy of a site: its own files and inline code, nothing outward. With the switch the lists for pictures, fonts, styles, media and scripts also
+    /// take https sources; <c>connect-src</c> and <c>frame-src</c> stay <c>'self'</c> in every case (a script cannot send data anywhere nor ask other hosts).
+    /// On the preview host no worker; for a vector picture a sandbox (its script, if any, cannot run).
+    /// </summary>
+    public static string Csp(bool external, bool preview = false, bool sandbox = false)
     {
+        var p = new List<string> { "default-src 'self' 'unsafe-inline' data:" };
+        if (external)
+            p.AddRange(["img-src 'self' data: https:", "font-src 'self' data: https:", "style-src 'self' 'unsafe-inline' https:", "media-src 'self' data: https:", "script-src 'self' 'unsafe-inline' https:"]);
+        p.AddRange(["connect-src 'self'", "frame-src 'self'", "worker-src " + (preview ? "'none'" : "'self'"), "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "form-action 'none'"]);
+        if (sandbox) p.Add("sandbox");
+        return string.Join("; ", p);
+    }
+
+    public static void SetHeaders(HttpContext ctx, bool external, string? contentType = null)
+    {
+        var preview = ctx.Items.ContainsKey(Previews.ItemKey);
         var h = ctx.Response.Headers;
         h["X-Content-Type-Options"] = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
         h["X-Frame-Options"] = "DENY";
-        h["Content-Security-Policy"] = Csp(external);
+        h["Content-Security-Policy"] = Csp(external, preview, sandbox: contentType == "image/svg+xml");
         h["Cross-Origin-Resource-Policy"] = "same-origin";
-        h["Permissions-Policy"] = "";
+        h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()";
         h["Cache-Control"] = "no-cache";
         // on the preview host nothing is kept and nothing is indexed
-        if (ctx.Items.ContainsKey(Previews.ItemKey)) { h.CacheControl = "no-store"; h["X-Robots-Tag"] = "noindex, nofollow"; }
+        if (preview) { h.CacheControl = "no-store"; h["X-Robots-Tag"] = "noindex, nofollow"; }
     }
 
     public async Task HandleAsync(HttpContext ctx)
     {
-        try
+        if (limiter is not null && !limiter.TryEnter())
         {
-            var ct = ctx.RequestAborted;
-            if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method))
-            {
-                SetHeaders(ctx, false);
-                ctx.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
-                ctx.Response.Headers.Allow = "GET, HEAD";
-                return;
-            }
-            var host = ctx.Request.Host.Value?.ToLowerInvariant() ?? "";
-            if (previews is not null && await directory.PreviewHostAsync(ct) is { } previewHost && host == previewHost)
-            {
-                await previews.HandleAsync(ctx, ServeAsync);
-                return;
-            }
-            var site = await directory.FindPublishedAsync(host, ct);
-            if (site is null) { await NotFoundAsync(ctx); return; }
-            await ServeAsync(ctx, site);
+            ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            ctx.Response.Headers.RetryAfter = "1";
+            return;
         }
+        try { await HandleCoreAsync(ctx); }
         catch (OperationCanceledException) { /* the visitor left */ }
-        catch (Exception)
+        catch (Exception e)
         {
+            log?.LogError(e, "The sites port failed on a request");       // the exception only, never the host, path or content of the request
             if (!ctx.Response.HasStarted) { SetHeaders(ctx, false); ctx.Response.StatusCode = StatusCodes.Status500InternalServerError; }
         }
+        finally { limiter?.Exit(); }
+    }
+
+    private async Task HandleCoreAsync(HttpContext ctx)
+    {
+        var ct = ctx.RequestAborted;
+        if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method))
+        {
+            SetHeaders(ctx, false);
+            ctx.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+            ctx.Response.Headers.Allow = "GET, HEAD";
+            return;
+        }
+        var host = HostNames.Normalize(ctx.Request.Host.Value);
+        if (previews is not null && await directory.PreviewHostAsync(ct) is { } previewHost && host == previewHost)
+        {
+            await previews.HandleAsync(ctx, ServeAsync);
+            return;
+        }
+        var site = await directory.FindPublishedAsync(host, ct);
+        if (site is null) { await NotFoundAsync(ctx); return; }
+        await ServeAsync(ctx, site);
     }
 
     /// <summary>The same answer for a draft, an unknown name and a foreign host: nobody learns which sites exist.</summary>
     public static async Task NotFoundAsync(HttpContext ctx)
     {
+        // the marks of the preview host belong to a found session only; a missing one looks like any other 404
+        ctx.Items.Remove(Previews.ItemKey);
         SetHeaders(ctx, false);
         ctx.Response.StatusCode = StatusCodes.Status404NotFound;
         ctx.Response.ContentType = "text/html; charset=utf-8";
         if (!HttpMethods.IsHead(ctx.Request.Method)) await ctx.Response.WriteAsync(DefaultPage);
     }
 
-    /// <summary>The file of the site for the path of the request: a folder gives its <c>index.html</c>, no listing, no dot-files, nothing outside the folder.</summary>
+    /// <summary>The file of the site for the path of the request: a folder gives its <c>index.html</c>, no listing, no dot-files, nothing outside the folder, no link.</summary>
     public async Task ServeAsync(HttpContext ctx, ServedSite site)
     {
         var ct = ctx.RequestAborted;
@@ -88,24 +118,26 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
         var facts = await directory.FindFileAsync(site.Id, path, ct);
         if (facts is null)
         {
-            // "/docs" for the folder docs: go to "/docs/", so that relative links in its index.html work
+            // "/docs" for the folder docs: go to "/docs/", so that relative links in its index.html work (the path is written encoded)
             if (!raw.EndsWith('/') && await directory.FindFileAsync(site.Id, path + "/index.html", ct) is not null)
             {
                 SetHeaders(ctx, site.External);
                 ctx.Response.StatusCode = StatusCodes.Status301MovedPermanently;
-                ctx.Response.Headers.Location = ctx.Request.PathBase + raw + "/" + ctx.Request.QueryString;
+                ctx.Response.Headers.Location = ctx.Request.PathBase.ToUriComponent() + new PathString(raw).ToUriComponent() + "/" + ctx.Request.QueryString;
                 return;
             }
             await NotFoundAsync(ctx);
             return;
         }
-        var full = SitePaths.Resolve(folders.Of(site.Id), path);
+        var full = SitePaths.ResolveReal(folders.Of(site.Id), path);
         if (full is null || !File.Exists(full)) { await NotFoundAsync(ctx); return; }
 
-        SetHeaders(ctx, site.External);
+        // the type comes from the path as it is now, not from what was stored when the file had another name
+        var type = ContentTypes.For(path);
+        SetHeaders(ctx, site.External, type);
         // a type that is not on the list is a download, never shown
-        if (facts.Type == ContentTypes.Fallback) ctx.Response.Headers.ContentDisposition = "attachment";
+        if (type == ContentTypes.Fallback) ctx.Response.Headers.ContentDisposition = "attachment";
         var etag = new EntityTagHeaderValue("\"" + Convert.ToHexString(facts.Sha256)[..32] + "\"");
-        await Results.File(full, facts.Type, enableRangeProcessing: true, entityTag: etag).ExecuteAsync(ctx);
+        await Results.File(full, type, enableRangeProcessing: true, entityTag: etag).ExecuteAsync(ctx);
     }
 }

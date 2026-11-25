@@ -7,7 +7,7 @@ namespace Pages.Sites;
 public sealed record Site(Guid Id, string Name, string State, bool External, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 /// <summary>The sites of a person. Every statement names the owner (DATA-03).</summary>
-public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Serving.SiteDirectory directory)
+public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Serving.SiteDirectory directory, SiteFileStore files)
 {
     private const string Columns = "id, name, state, external, route_state, route_note, bytes, files, created_at, updated_at";
 
@@ -71,11 +71,13 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
         return site;
     }
 
-    public async Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken ct = default)
-    {
-        if (await db.ExecAsync("delete from sites where user_id = $1 and id = $2", ct, userId, id) != 1) return false;
-        folders.Delete(id);
-        directory.Invalidate();
-        return true;
-    }
+    /// <summary>Deletes the site and its folder, at a time when no change of its files is running.</summary>
+    public Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken ct = default) =>
+        files.ExclusiveAsync(id, async () =>
+        {
+            if (await db.ExecAsync("delete from sites where user_id = $1 and id = $2", ct, userId, id) != 1) return false;
+            folders.Delete(id);
+            directory.Invalidate();
+            return true;
+        }, ct);
 }

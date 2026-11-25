@@ -23,7 +23,9 @@ public sealed class SiteServerTests : IDisposable
         _dir.Folders = _folders;
         _server = new SiteServer(_dir, _folders, new Previews(_previews));
         _dir.Preview = "preview.example.com";
-        _dir.Publish("blog", false, new() { ["index.html"] = "<h1>blog</h1>", ["css/site.css"] = "body{}", ["docs/index.html"] = "docs", ["data.bin"] = "xx", ["a.html"] = "a" });
+        _dir.Publish("blog", false, new() { ["index.html"] = "<h1>blog</h1>", ["css/site.css"] = "body{}", ["docs/index.html"] = "docs", ["data.bin"] = "xx", ["a.html"] = "a", ["moved.png"] = "png", ["pic.svg"] = "<svg/>", ["dökü/index.html"] = "umlaut" });
+        var blog = _dir.Sites["blog"];
+        _dir.Files[(blog.Id, "moved.png")] = _dir.Files[(blog.Id, "moved.png")] with { Type = "text/html; charset=utf-8" };   // as stored when it was x.html
         _dir.Publish("ext", true, new() { ["index.html"] = "ext" });
         _dir.Draft("secret", new() { ["index.html"] = "SECRET DRAFT" });
         // files of a site's folder that must never be served: not in the index, or outside the folder
@@ -187,6 +189,7 @@ public sealed class SiteServerTests : IDisposable
     [Fact]
     public async Task Every_kind_of_answer_carries_the_headers_and_the_policy()
     {
+        Assert.DoesNotContain("()=", SiteServer.Csp(false));
         foreach (var (host, path) in new[] { ("blog.example.com", "/"), ("blog.example.com", "/nothing"), ("nothing.example.com", "/"), ("blog.example.com", "/docs") })
         {
             var h = (await Get(host, path)).Headers;
@@ -197,19 +200,31 @@ public sealed class SiteServerTests : IDisposable
             Assert.Contains("frame-ancestors 'none'", h.ContentSecurityPolicy.ToString());
             Assert.Contains("form-action 'none'", h.ContentSecurityPolicy.ToString());
             Assert.DoesNotContain("https:", h.ContentSecurityPolicy.ToString());
+            Assert.Contains("camera=()", h["Permissions-Policy"].ToString());
         }
     }
 
     [Fact]
-    public async Task The_switch_widens_only_the_source_lists()
+    public async Task The_switch_widens_only_the_five_source_lists_and_never_connect_or_frames()
     {
-        Assert.Equal(SiteServer.Csp(false).Replace(" https:", ""), SiteServer.Csp(false));
-        Assert.Equal(SiteServer.Csp(false).Replace("data:;", "data: https:;"), SiteServer.Csp(true));
-        var ext = (await Get("ext.example.com", "/")).Headers.ContentSecurityPolicy.ToString();
-        Assert.Contains("default-src 'self' 'unsafe-inline' data: https:;", ext);
-        Assert.Contains("frame-ancestors 'none'", ext);
-        Assert.Contains("form-action 'none'", ext);
-        Assert.Contains("object-src 'none'", ext);
+        var strict = SiteServer.Csp(false);
+        var open = SiteServer.Csp(true);
+        Assert.DoesNotContain("https:", strict);
+        foreach (var d in new[] { "img-src", "font-src", "style-src", "media-src", "script-src" })
+            Assert.Contains(d + " ", open);
+        // with the https sources taken out the two policies are the same but for the five lists
+        var directives = open.Split("; ").Where(x => !new[] { "img-src", "font-src", "style-src", "media-src", "script-src" }.Any(d => x.StartsWith(d + " "))).ToList();
+        Assert.Equal(strict.Split("; ").ToList(), directives);
+        foreach (var csp in new[] { strict, open })
+        {
+            Assert.Contains("connect-src 'self'", csp);
+            Assert.Contains("frame-src 'self'", csp);
+            Assert.Contains("frame-ancestors 'none'", csp);
+            Assert.Contains("form-action 'none'", csp);
+            Assert.Contains("object-src 'none'", csp);
+        }
+        var served = (await Get("ext.example.com", "/")).Headers.ContentSecurityPolicy.ToString();
+        Assert.Equal(open, served);
     }
 
     [Fact]
@@ -250,7 +265,7 @@ public sealed class SiteServerTests : IDisposable
 
     [Theory]
     [InlineData("blog.example.com", "example.com", "blog")]
-    [InlineData("blog.localhost:8081", "localhost:8081", "blog")]
+    [InlineData("blog.localhost", "localhost", "blog")]
     [InlineData("a.b.example.com", "example.com", null)]
     [InlineData("example.com", "example.com", null)]
     [InlineData("blog.example.com", null, null)]
@@ -355,4 +370,128 @@ public sealed class SiteServerTests : IDisposable
     [InlineData("a/b", false)]
     [InlineData("", false)]
     public void Host_settings_are_checked(string host, bool ok) => Assert.Equal(ok, SitesSettings.IsHost(host));
+
+    // ---- the review
+
+    [Fact]
+    public async Task The_type_comes_from_the_path_not_from_what_was_stored()
+    {
+        var r = await Get("blog.example.com", "/moved.png");
+        Assert.Equal("image/png", r.Headers.ContentType);
+        Assert.DoesNotContain("text/html", r.Headers.ContentType.ToString());
+    }
+
+    [Fact]
+    public async Task A_vector_picture_is_sandboxed_and_a_page_is_not()
+    {
+        Assert.Contains("sandbox", (await Get("blog.example.com", "/pic.svg")).Headers.ContentSecurityPolicy.ToString().Split("; "));
+        Assert.DoesNotContain("sandbox", (await Get("blog.example.com", "/")).Headers.ContentSecurityPolicy.ToString().Split("; "));
+    }
+
+    [Fact]
+    public async Task A_non_ascii_folder_redirects_with_the_encoded_path()
+    {
+        var r = await Get("blog.example.com", "/dökü");
+        Assert.Equal(301, r.Status);
+        Assert.Equal("/d%C3%B6k%C3%BC/", r.Headers.Location);
+        Assert.Equal("umlaut", (await Get("blog.example.com", "/dökü/")).Body);
+    }
+
+    [Fact]
+    public async Task The_port_of_the_host_is_not_part_of_the_name_and_a_forwarded_host_means_nothing()
+    {
+        Assert.Equal("<h1>blog</h1>", (await Get("blog.example.com:8081", "/")).Body);
+        var ctx = new DefaultHttpContext { RequestServices = _services };
+        ctx.Request.Method = "GET"; ctx.Request.Host = new HostString("app.example.com"); ctx.Request.Path = "/";
+        ctx.Request.Headers["X-Forwarded-Host"] = "blog.example.com";
+        ctx.Request.Headers["Forwarded"] = "host=blog.example.com";
+        ctx.Response.Body = new MemoryStream();
+        await _server.HandleAsync(ctx);
+        Assert.Equal(404, ctx.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_preview_host_without_a_session_answers_exactly_like_any_other_404()
+    {
+        var other = await Get("nothing.example.com", "/");
+        var preview = await Get("preview.example.com", "/");
+        Assert.Equal(other.Status, preview.Status);
+        Assert.Equal(other.Body, preview.Body);
+        Assert.Equal(other.Headers.CacheControl, preview.Headers.CacheControl);
+        Assert.Equal(other.Headers.ContentSecurityPolicy, preview.Headers.ContentSecurityPolicy);
+        Assert.False(preview.Headers.ContainsKey("X-Robots-Tag"));
+        var wrong = await Get("preview.example.com", "/_preview/nope");
+        Assert.Equal(other.Headers.ContentSecurityPolicy, wrong.Headers.ContentSecurityPolicy);
+        Assert.False(wrong.Headers.ContainsKey("X-Robots-Tag"));
+    }
+
+    [Fact]
+    public async Task A_found_preview_has_no_worker_and_clears_the_storage_of_the_last_draft()
+    {
+        var redeem = await Get("preview.example.com", "/_preview/" + Link("secret"));
+        Assert.Equal("\"storage\"", redeem.Headers["Clear-Site-Data"]);
+        var cookie = redeem.Headers.SetCookie.ToString().Split(';')[0];
+        Assert.DoesNotContain("cookies", redeem.Headers["Clear-Site-Data"].ToString());
+        var page = await Get("preview.example.com", "/", cookie: cookie);
+        Assert.Contains("worker-src 'none'", page.Headers.ContentSecurityPolicy.ToString());
+        // a live site keeps its own worker rule
+        Assert.Contains("worker-src 'self'", (await Get("blog.example.com", "/")).Headers.ContentSecurityPolicy.ToString());
+    }
+
+    [Fact]
+    public async Task Nobody_registers_a_service_worker_on_the_preview_host()
+    {
+        var cookie = (await Get("preview.example.com", "/_preview/" + Link("secret"))).Headers.SetCookie.ToString().Split(';')[0];
+        var ctx = new DefaultHttpContext { RequestServices = _services };
+        ctx.Request.Method = "GET"; ctx.Request.Host = new HostString("preview.example.com"); ctx.Request.Path = "/";
+        ctx.Request.Headers.Cookie = cookie; ctx.Request.Headers["Service-Worker"] = "script";
+        ctx.Response.Body = new MemoryStream();
+        await _server.HandleAsync(ctx);
+        Assert.Equal(404, ctx.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_get_uses_a_link_up()
+    {
+        var token = Link("secret");
+        Assert.Equal(404, (await Get("preview.example.com", "/_preview/" + token, "HEAD")).Status);
+        Assert.Equal(302, (await Get("preview.example.com", "/_preview/" + token)).Status);          // still there for the GET
+    }
+
+    [Fact]
+    public async Task A_busy_sites_port_tells_visitors_to_come_back()
+    {
+        var limiter = new SitesLimiter(2);
+        Assert.True(limiter.TryEnter()); Assert.True(limiter.TryEnter()); Assert.False(limiter.TryEnter());
+        limiter.Exit();
+        Assert.True(limiter.TryEnter());
+        var busy = new SiteServer(_dir, _folders, null, null, new SitesLimiter(0));
+        var ctx = new DefaultHttpContext { RequestServices = _services };
+        ctx.Request.Method = "GET"; ctx.Request.Host = new HostString("blog.example.com"); ctx.Request.Path = "/"; ctx.Response.Body = new MemoryStream();
+        await busy.HandleAsync(ctx);
+        Assert.Equal(503, ctx.Response.StatusCode);
+        Assert.Equal("1", ctx.Response.Headers.RetryAfter);
+    }
+
+    [Theory]
+    [InlineData(8081, SiteServer.Branch.Sites)]
+    [InlineData(8080, SiteServer.Branch.App)]
+    [InlineData(0, SiteServer.Branch.Nothing)]
+    [InlineData(5000, SiteServer.Branch.Nothing)]
+    [InlineData(8082, SiteServer.Branch.Nothing)]
+    public void Only_the_two_ports_are_something_and_any_other_is_nothing(int port, SiteServer.Branch expected)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Connection.LocalPort = port;
+        ctx.Request.Host = new HostString("blog.example.com");
+        Assert.Equal(expected, SiteServer.BranchOf(ctx));
+    }
+
+    [Theory]
+    [InlineData("Blog.Example.com:8081", "blog.example.com")]
+    [InlineData("blog.example.com.", "blog.example.com")]
+    [InlineData("localhost", "localhost")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void Hosts_are_compared_without_case_port_and_trailing_dot(string? raw, string expected) => Assert.Equal(expected, HostNames.Normalize(raw));
 }

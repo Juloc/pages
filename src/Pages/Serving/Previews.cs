@@ -15,8 +15,9 @@ public interface IPreviewStore
     Task<ServedSite?> FindSessionAsync(string token, CancellationToken ct);
 }
 
-public sealed class PreviewStore(NpgsqlDataSource db, TimeProvider clock) : IPreviewStore
+public sealed class PreviewStore(SitesDb sitesDb, TimeProvider clock) : IPreviewStore
 {
+    private NpgsqlDataSource db => sitesDb.Data;
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
     private static byte[] Hash(string token) => SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token));
@@ -58,20 +59,30 @@ public sealed class Previews(IPreviewStore store)
     public async Task HandleAsync(HttpContext ctx, Func<HttpContext, ServedSite, Task> serve)
     {
         var ct = ctx.RequestAborted;
-        ctx.Items[ItemKey] = true;      // from here every answer is marked: not kept, not indexed (SiteServer.SetHeaders)
+        // nobody registers a service worker on the preview host: the worker would outlive the cookie and see the next draft
+        if (ctx.Request.Headers["Service-Worker"].Count > 0) { await SiteServer.NotFoundAsync(ctx); return; }
 
         var path = ctx.Request.Path.Value ?? "/";
         if (path.StartsWith(LinkPath, StringComparison.Ordinal))
         {
-            var session = path.Length > LinkPath.Length ? await store.RedeemLinkAsync(path[LinkPath.Length..], ct) : null;
+            // only GET redeems a link: a HEAD from a link scanner must not use it up
+            var session = HttpMethods.IsGet(ctx.Request.Method) && path.Length > LinkPath.Length ? await store.RedeemLinkAsync(path[LinkPath.Length..], ct) : null;
             if (session is null) { await SiteServer.NotFoundAsync(ctx); return; }
+            ctx.Items[ItemKey] = true;
             ctx.Response.Cookies.Append(Cookie, session, new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax, Path = "/", MaxAge = PreviewStore.Lifetime, IsEssential = true });
+            // what an earlier draft left in this browser (storage, a worker) goes now; the cookie is not touched
+            ctx.Response.Headers["Clear-Site-Data"] = "\"storage\"";
             SiteServer.SetHeaders(ctx, false);
             ctx.Response.StatusCode = StatusCodes.Status302Found;
             ctx.Response.Headers.Location = "/";
             return;
         }
-        if (ctx.Request.Cookies[Cookie] is { Length: > 0 } token && await store.FindSessionAsync(token, ct) is { } site) await serve(ctx, site);
+        // the marks (no-store, noindex, no worker) only come with a found session: without one the answer is the default 404, like on any other host
+        if (ctx.Request.Cookies[Cookie] is { Length: > 0 } token && await store.FindSessionAsync(token, ct) is { } site)
+        {
+            ctx.Items[ItemKey] = true;
+            await serve(ctx, site);
+        }
         else await SiteServer.NotFoundAsync(ctx);
     }
 }

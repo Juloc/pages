@@ -229,18 +229,12 @@ function run(me) {
       field({ label: t('settings.domain'), name: 'domain', maxlength: 200, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('settings.domainHint') }),
       field({ label: t('settings.previewHost'), name: 'previewHost', maxlength: 200, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('settings.previewHostHint') }),
       h('div', { class: 'cluster' }, h('button', { class: 'btn primary', type: 'submit' }, t('common.save'))));
-    api('GET', '/api/instance-settings').then((r) => {
-      form.elements.domain.value = (r.settings && r.settings['pages.domain']) || '';
-      form.elements.previewHost.value = (r.settings && r.settings['pages.previewHost']) || '';
-    }).catch(failed);
+    api('GET', '/api/pages-settings').then((r) => { form.elements.domain.value = r.domain || ''; form.elements.previewHost.value = r.previewHost || ''; }).catch(failed);
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); clearErrors(form);
       const v = formValues(form);
-      try {
-        await api('PUT', '/api/instance-settings/pages.domain', { value: v.domain.trim().toLowerCase() });
-        await api('PUT', '/api/instance-settings/pages.previewHost', { value: v.previewHost.trim().toLowerCase() });
-        toast(t('common.saved'), { kind: 'ok' });
-      } catch (err) { if (err instanceof ApiError && err.code === 'setting.invalid') toast(t('settings.hostInvalid'), { kind: 'danger' }); else failed(err); }
+      try { await api('PUT', '/api/pages-settings', { domain: v.domain, previewHost: v.previewHost }); toast(t('common.saved'), { kind: 'ok' }); }
+      catch (err) { if (err instanceof ApiError && err.fields) showErrors(form, err); else failed(err); }
     });
     return h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('settings.sites') }), form);
   }

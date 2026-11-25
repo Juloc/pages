@@ -20,7 +20,7 @@ export default {
   'sites.deleted': 'Site deleted',
   'sites.settings': 'Settings',
   'sites.external': 'May load from other servers',
-  'sites.externalHint': 'Off: the site may only use its own files. Turn on if it uses fonts, pictures or scripts from elsewhere; otherwise those do not load.',
+  'sites.externalHint': 'Off: the site may only use its own files. On: pictures, fonts, styles, media and scripts may also come from other servers over https. The site still cannot send data to other servers or show other pages in frames.',
   'sites.created': 'Created',
   'sites.updated': 'Changed',
   'files.title': 'Files',

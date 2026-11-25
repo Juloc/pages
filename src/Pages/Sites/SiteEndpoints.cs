@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Web;
 using Base.Web.Auth;
@@ -8,6 +9,7 @@ namespace Pages.Sites;
 
 public sealed record SiteRequest(string? Name, bool? External);
 public sealed record PreviewLink(string Url);
+public sealed record PagesSettings(string? Domain, string? PreviewHost);
 public sealed record MoveRequest(string? From, string? To);
 /// <summary>The route of a site: its state, its host name (null while no domain is set), the sites port the host has to point to, and whether a preview host is set.</summary>
 public sealed record RouteInfo(string State, string? Host, int SitesPort, bool PreviewAvailable);
@@ -46,14 +48,49 @@ internal static class SiteEndpoints
             return changed.Match(Results.Ok, e => e.ToHttp());
         });
 
-        sites.MapDelete("{id:guid}", async (Guid id, HttpContext ctx, SiteStore store) =>
-            await store.DeleteAsync(ctx.Person().UserId, id, ctx.RequestAborted) ? Results.NoContent() : Error.NotFound().ToHttp());
+        sites.MapDelete("{id:guid}", async (Guid id, HttpContext ctx, SiteStore store, AuditStore audit) =>
+        {
+            var site = await store.FindAsync(ctx.Person().UserId, id, ctx.RequestAborted);
+            if (site is null || !await store.DeleteAsync(ctx.Person().UserId, id, ctx.RequestAborted)) return Error.NotFound().ToHttp();
+            await audit.AddAsync(ctx.Person().UserName, "site.delete", ClientAddress.Key(ctx.Connection.RemoteIpAddress), site.Name, ctx.RequestAborted);
+            return Results.NoContent();
+        });
 
-        sites.MapPost("{id:guid}/publish", async (Guid id, HttpContext ctx, SiteStore store) =>
-            await store.SetStateAsync(ctx.Person().UserId, id, true, ctx.RequestAborted) is { } site ? Results.Ok(site) : Error.NotFound().ToHttp());
+        // the two settings of the sites: checked here and written to the audit (the base's own settings route would take them silently)
+        var config = app.MapGroup("/api/pages-settings").RequireRole("admin");
+        config.MapGet("", async (HttpContext ctx, SettingsStore settings) =>
+        {
+            var all = await settings.GetInstanceAsync(ctx.RequestAborted);
+            return Results.Ok(new PagesSettings(Read(all, SitesSettings.Domain), Read(all, SitesSettings.PreviewHost)));
+        });
+        config.MapPut("", async (PagesSettings body, HttpContext ctx, SettingsStore settings, SiteDirectory directory, AuditStore audit) =>
+        {
+            var v = new Validator();
+            var domain = (body.Domain ?? "").Trim().ToLowerInvariant();
+            var preview = (body.PreviewHost ?? "").Trim().ToLowerInvariant();
+            if (domain.Length > 0 && !SitesSettings.IsHost(domain)) v.Fail("domain", Validator.NotValid);
+            if (preview.Length > 0 && !SitesSettings.IsHost(preview)) v.Fail("previewHost", Validator.NotValid);
+            if (v.Error is { } error) return error.ToHttp();
+            await settings.SetInstanceAsync(SitesSettings.Domain, System.Text.Json.JsonSerializer.Serialize(domain), ctx.RequestAborted);
+            await settings.SetInstanceAsync(SitesSettings.PreviewHost, System.Text.Json.JsonSerializer.Serialize(preview), ctx.RequestAborted);
+            directory.Invalidate();
+            await audit.AddAsync(ctx.Person().UserName, "pages.settings", ClientAddress.Key(ctx.Connection.RemoteIpAddress), $"domain={domain}; preview={preview}", ctx.RequestAborted);
+            return Results.NoContent();
+        });
 
-        sites.MapPost("{id:guid}/unpublish", async (Guid id, HttpContext ctx, SiteStore store) =>
-            await store.SetStateAsync(ctx.Person().UserId, id, false, ctx.RequestAborted) is { } site ? Results.Ok(site) : Error.NotFound().ToHttp());
+        sites.MapPost("{id:guid}/publish", async (Guid id, HttpContext ctx, SiteStore store, AuditStore audit) =>
+        {
+            if (await store.SetStateAsync(ctx.Person().UserId, id, true, ctx.RequestAborted) is not { } site) return Error.NotFound().ToHttp();
+            await audit.AddAsync(ctx.Person().UserName, "site.publish", ClientAddress.Key(ctx.Connection.RemoteIpAddress), site.Name, ctx.RequestAborted);
+            return Results.Ok(site);
+        });
+
+        sites.MapPost("{id:guid}/unpublish", async (Guid id, HttpContext ctx, SiteStore store, AuditStore audit) =>
+        {
+            if (await store.SetStateAsync(ctx.Person().UserId, id, false, ctx.RequestAborted) is not { } site) return Error.NotFound().ToHttp();
+            await audit.AddAsync(ctx.Person().UserName, "site.unpublish", ClientAddress.Key(ctx.Connection.RemoteIpAddress), site.Name, ctx.RequestAborted);
+            return Results.Ok(site);
+        });
 
         // A link to see a draft: a token used once, on the preview host. Without a preview host there is no preview.
         sites.MapPost("{id:guid}/preview", async (Guid id, HttpContext ctx, SiteStore store, SettingsStore settings, IPreviewStore previews) =>
@@ -117,11 +154,17 @@ internal static class SiteEndpoints
 
     private static IResult PathInvalid => Error.Invalid("path_invalid", "The path is not allowed.").ToHttp();
 
+    private static string Read(IReadOnlyDictionary<string, string> all, string key) =>
+        all.TryGetValue(key, out var json) && System.Text.Json.JsonSerializer.Deserialize<string>(json) is { } v ? v : "";
+
     private static async Task<string> CheckName(Validator v, string? raw, SettingsStore settings, CancellationToken ct)
     {
         var refused = new List<string>(SiteNames.DefaultRefused);
-        if ((await settings.GetInstanceAsync(ct)).TryGetValue(RefusedSetting, out var json))
-            refused.AddRange(System.Text.Json.JsonSerializer.Deserialize<string[]>(json) ?? []);
+        var all = await settings.GetInstanceAsync(ct);
+        if (all.TryGetValue(RefusedSetting, out var json)) refused.AddRange(System.Text.Json.JsonSerializer.Deserialize<string[]>(json) ?? []);
+        // the label of the preview host (preview.example.com: "preview") can never be a site
+        if (all.TryGetValue(SitesSettings.PreviewHost, out var ph) && HostNames.Normalize(System.Text.Json.JsonSerializer.Deserialize<string>(ph)) is { Length: > 0 } host)
+            refused.Add(host.Split('.')[0]);
         var name = SiteNames.Check(raw, refused, out var code);
         if (name is null) v.Fail("name", code!);
         return name ?? "";

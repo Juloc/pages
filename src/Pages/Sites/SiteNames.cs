@@ -7,12 +7,12 @@ public static class SiteNames
 {
     public const int MaxLength = 40;
 
-    /// <summary>Names the app keeps for itself and for the apps of the family. The setting <c>pages.refusedNames</c> adds to it.</summary>
+    /// <summary>
+    /// Generic names that are never a site: they have a meaning on any domain (mail, certificates, proxies). The app's own label and the label of the
+    /// preview host are added at run time, and the setting <c>pages.refusedNames</c> (empty by default) adds whatever the owner keeps for something else.
+    /// </summary>
     public static readonly IReadOnlyList<string> DefaultRefused =
-    [
-        "www", "pages", "app", "api", "admin", "base", "hub", "os", "julos", "caddy", "arr", "watch", "read", "ani", "cook",
-        "finance", "receipts", "notes", "calendar", "todo", "paper", "photos", "drive", "health", "life", "mail", "ftp",
-    ];
+        ["www", "api", "admin", "mail", "ftp", "mta-sts", "autoconfig", "autodiscover", "wpad", "pages"];
 
     /// <summary>Lower case letters, digits and dash; 1 to 40; no dash at the start or the end. Returns the normalised name or null with a code.</summary>
     public static string? Check(string? raw, IEnumerable<string> refused, out string? code)

@@ -19,8 +19,12 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
 
     private static SiteFile Read(NpgsqlDataReader r) => new(r.GetString(0), r.GetInt64(1), r.GetString(2));
 
-    public Task<List<SiteFile>> ListAsync(Guid siteId, CancellationToken ct = default) =>
-        db.QueryAsync("select path, bytes, type from site_files where site_id = $1 order by path", Read, ct, siteId);
+    // the type is worked out from the path as it is now: a file renamed from x.html to x.png is a picture
+    public async Task<List<SiteFile>> ListAsync(Guid siteId, CancellationToken ct = default) =>
+        [.. (await db.QueryAsync("select path, bytes, type from site_files where site_id = $1 order by path", Read, ct, siteId)).Select(f => f with { Type = ContentTypes.For(f.Path) })];
+
+    /// <summary>Runs one change of a site at a time (also used by the deletion of the whole site).</summary>
+    public async Task<T> ExclusiveAsync<T>(Guid siteId, Func<Task<T>> work, CancellationToken ct) => await Exclusive(siteId, work, ct);
 
     private async Task<T> Exclusive<T>(Guid siteId, Func<Task<T>> work, CancellationToken ct)
     {
@@ -36,7 +40,7 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
     public async Task<(string FullPath, SiteFile File)?> OpenAsync(Guid siteId, string path, CancellationToken ct = default)
     {
         var file = await db.FirstAsync("select path, bytes, type from site_files where site_id = $1 and path = $2", Read, ct, siteId, path);
-        if (file is null || SitePaths.Resolve(folders.Of(siteId), path) is not { } full || !File.Exists(full)) return null;
+        if (file is null || SitePaths.ResolveReal(folders.Of(siteId), path) is not { } full || !File.Exists(full)) return null;
         return (full, file);
     }
 
@@ -45,7 +49,7 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
         Exclusive<Result<SiteFile>>(siteId, async () =>
         {
             var dir = folders.Of(siteId);
-            if (SitePaths.Resolve(dir, path) is not { } target) return Error.Invalid("path_invalid", "The path is not allowed.");
+            if (SitePaths.ResolveReal(dir, path) is not { } target) return Error.Invalid("path_invalid", "The path is not allowed.");
 
             var site = await db.QueryAsync("select bytes, files from sites where id = $1", r => (Bytes: r.GetInt64(0), Files: r.GetInt32(1)), ct, siteId);
             if (site.Count == 0) return Error.NotFound();
@@ -77,14 +81,17 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
                     }
                 }
                 var type = ContentTypes.For(path);
+                // the body is in: from here on the request cannot cut the booking in two (the file in place, the index not); a token of our own
+                using var own = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+                var bt = own.Token;
                 await db.InTransactionAsync(async (conn, tx) =>
                 {
                     await conn.ExecAsync(tx,
                         "insert into site_files (site_id, path, bytes, type, sha256) values ($1, $2, $3, $4, $5) on conflict (site_id, path) do update set bytes = $3, type = $4, sha256 = $5",
-                        ct, siteId, path, size, type, hash.GetHashAndReset());
-                    await conn.ExecAsync(tx, Totals, ct, siteId);
+                        bt, siteId, path, size, type, hash.GetHashAndReset());
+                    await conn.ExecAsync(tx, Totals, bt, siteId);
                     File.Move(temp, target, overwrite: true);       // last, inside the transaction: if it fails nothing is booked
-                }, ct);
+                }, bt);
                 return new SiteFile(path, size, type);
             }
             catch { if (File.Exists(temp)) File.Delete(temp); throw; }
@@ -95,13 +102,15 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
         Exclusive(siteId, async () =>
         {
             var dir = folders.Of(siteId);
-            if (SitePaths.Resolve(dir, path) is not { } target) return false;
+            if (SitePaths.ResolveReal(dir, path) is not { } target) return false;
+            using var own = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            var bt = own.Token;
             var removed = await db.InTransactionAsync(async (conn, tx) =>
             {
-                var n = await conn.ExecAsync(tx, "delete from site_files where site_id = $1 and (path = $2 or path like $3 escape '\\')", ct, siteId, path, Like(path) + "/%");
-                if (n > 0) await conn.ExecAsync(tx, Totals, ct, siteId);
+                var n = await conn.ExecAsync(tx, "delete from site_files where site_id = $1 and (path = $2 or path like $3 escape '\\')", bt, siteId, path, Like(path) + "/%");
+                if (n > 0) await conn.ExecAsync(tx, Totals, bt, siteId);
                 return n;
-            }, ct);
+            }, bt);
             if (removed == 0) return false;
             if (File.Exists(target)) File.Delete(target); else if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
             PruneEmptyParents(dir, target);
@@ -113,22 +122,26 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
         Exclusive<Result>(siteId, async () =>
         {
             var dir = folders.Of(siteId);
-            if (SitePaths.Resolve(dir, from) is not { } source || SitePaths.Resolve(dir, to) is not { } target) return Error.Invalid("path_invalid", "The path is not allowed.");
+            if (SitePaths.ResolveReal(dir, from) is not { } source || SitePaths.ResolveReal(dir, to) is not { } target) return Error.Invalid("path_invalid", "The path is not allowed.");
             if (to == from || to.StartsWith(from + "/", StringComparison.Ordinal)) return Error.Invalid("path_invalid", "The path is not allowed.");
-            if (!await db.ScalarAsync<bool>("select exists (select 1 from site_files where site_id = $1 and (path = $2 or path like $3 escape '\\'))", ct, siteId, from, Like(from) + "/%"))
-                return Error.NotFound();
+            var moving = await db.QueryAsync("select path from site_files where site_id = $1 and (path = $2 or path like $3 escape '\\')", r => r.GetString(0), ct, siteId, from, Like(from) + "/%");
+            if (moving.Count == 0) return Error.NotFound();
+            // a folder moved deeper must not make paths that are too long, or that could never have been uploaded
+            if (moving.Any(old => SitePaths.Normalize(to + old[from.Length..]) is null)) return Error.Invalid("path_invalid", "The path is not allowed.");
             if (await db.ScalarAsync<bool>(
                     "select exists (select 1 from site_files where site_id = $1 and (path = $2 or path like $3 escape '\\' or $2 like replace(replace(replace(path, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '/%' escape '\\'))",
                     ct, siteId, to, Like(to) + "/%"))
                 return Error.Conflict("path_conflict", "That name is taken.");
 
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var own = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            var bt = own.Token;
             await db.InTransactionAsync(async (conn, tx) =>
             {
                 // the new path = the target + what followed the old one (nothing for a file, "/…" for a folder)
-                await conn.ExecAsync(tx, "update site_files set path = $3 || substr(path, length($2) + 1) where site_id = $1 and (path = $2 or path like $4 escape '\\')", ct, siteId, from, to, Like(from) + "/%");
+                await conn.ExecAsync(tx, "update site_files set path = $3 || substr(path, length($2) + 1) where site_id = $1 and (path = $2 or path like $4 escape '\\')", bt, siteId, from, to, Like(from) + "/%");
                 if (File.Exists(source)) File.Move(source, target); else Directory.Move(source, target);
-            }, ct);
+            }, bt);
             PruneEmptyParents(dir, source);
             return Result.Success;
         }, ct);

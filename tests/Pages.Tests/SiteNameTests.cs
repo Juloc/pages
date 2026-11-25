@@ -45,7 +45,8 @@ public class SiteNameTests
     [InlineData("www")]
     [InlineData("WWW")]
     [InlineData("pages")]
-    [InlineData("caddy")]
+    [InlineData("mta-sts")]
+    [InlineData("autoconfig")]
     public void Reserved_names_are_refused(string raw)
     {
         Assert.Null(SiteNames.Check(raw, SiteNames.DefaultRefused, out var code));
@@ -55,4 +56,8 @@ public class SiteNameTests
     [Fact]
     public void Names_of_the_setting_are_refused_too() =>
         Assert.Null(SiteNames.Check("secret", ["secret"], out _));
+
+    [Fact]
+    public void The_default_list_is_generic_and_names_no_app_of_the_family() =>
+        Assert.All(new[] { "caddy", "julos", "arr", "notes", "drive", "photos", "finance", "hub", "os" }, n => Assert.DoesNotContain(n, SiteNames.DefaultRefused));
 }

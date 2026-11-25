@@ -20,7 +20,7 @@ export default {
   'sites.deleted': 'Seite gelöscht',
   'sites.settings': 'Einstellungen',
   'sites.external': 'Darf von anderen Servern laden',
-  'sites.externalHint': 'Aus: die Seite darf nur ihre eigenen Dateien nutzen. Einschalten, wenn sie Schriften, Bilder oder Skripte von woanders braucht; sonst laden die nicht.',
+  'sites.externalHint': 'Aus: die Seite darf nur ihre eigenen Dateien nutzen. An: Bilder, Schriften, Stile, Medien und Skripte dürfen auch von anderen Servern über https kommen. Die Seite kann trotzdem keine Daten an andere Server schicken und keine fremden Seiten in Rahmen zeigen.',
   'sites.created': 'Angelegt',
   'sites.updated': 'Geändert',
   'files.title': 'Dateien',
