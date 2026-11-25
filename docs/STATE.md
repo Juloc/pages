@@ -10,10 +10,9 @@ Updated 2026-11-25 by the project's own chat. Every session updates this page at
   - **2c** the preview host: link token (once, 10 min), `__Host-preview` cookie only there, the draft at the root, `no-store`, `noindex`.
   - **2d** the pages: chips for state and route, publish and take back, preview button, the line when no preview host is set.
 - **Milestone 2 proof by running** (two host names on localhost, `Host:` headers and `*.localhost`, see the list below): a published site answers under its host and not under another; a draft answers 404 there and shows in the preview; no site content on the app port; no app path on the sites port; dot-file, `../`, `%2e%2e` go nowhere; 51 MB gets 413; a site's script cannot reach the app (see "Probe"); expired link and expired cookie are refused (rows aged in SQL).
-- **Tests:** 134 unit tests, all pass (names, paths, types, limits, the sites pipeline against a fake directory and a real folder, the preview host with a fake store, host settings).
+- **Tests:** 162 tests, all pass: unit tests (names, paths, types, limits, links, repair plan, the sites pipeline against a fake directory and a real folder, the preview host with a fake store, host settings) and two tests through the whole app with a real database (`scripts/test.sh` starts a throwaway PostgreSQL; without `PAGES_TEST_DB` they are skipped).
 - **Not checked:** the real file picker and folder upload; German text lengths in the new dialogs on a phone beyond what was looked at; the settings card was built but not looked at; the sites port over real HTTPS behind the proxy (the cookie is `Secure`, it worked on `http://*.localhost`, which browsers treat as secure); `ForwardedHeaders` are deliberately not applied on the sites port (the host comes from the `Host` header as the proxy passes it); the SQL of the preview store (expiry, single use) was checked by running, not by a unit test (no database in the unit tests).
-- **Now:** an independent security review of milestones 1 and 2 is running (read only); its findings go before everything else. Nothing is built until then.
-- **After the review (not started):** (1) a test that spans the real pipeline with a database (port split, one published and one draft site, the preview); (2) a simple limit per address on the sites port, or a written reason why the proxy in front is enough; (3) forwarded headers on the sites port: write down which host the proxy must pass and what the app does when it gets a forwarded host instead.
+- **The independent review of milestones 1 and 2 is worked in** (table at the end). Not pushed.
 - **Next:** milestone 3 (the proxy app's client) starts after the independent review of the list below. Waits for the orchestrator.
 - Depends on `caddy` 1.1 for the automatic route; the family's plan is in the hub's repository (`docs/BASE.md`).
 
@@ -55,29 +54,39 @@ Doors: what can be reached, by whom, and where each rule is tested. `T:` is a te
 - Deleting a site deletes the row (cascade to `site_files` and `previews`) and then the folder.
 
 **Known gaps, said out loud**
-- The port split fails open: only 8081 is "sites", any other port is the full app, and the ports come from an environment variable in the Dockerfile (finding 3, to be fixed).
-- "Refuse symlinks" (ARCHITECTURE.md) is a plan, not code: a path whose file or parent is a link is not refused yet. Nothing in the app creates a link.
 - All drafts share the one preview origin (finding 1); accepted for 1.0 with one author, see ARCHITECTURE.md.
-- No automated test spans the real pipeline (port split plus database); the unit tests use a fake directory and a fake preview store.
-- The sites port does not rate-limit; a visitor can ask many times (the proxy app's flood protection is meant for that).
+- The pipeline tests run in memory (`TestServer`, the local port set by a filter from a header), not over real sockets; the real ports were checked by running.
+- The sites port limits only the number of requests at the same time (64, then 503) and has its own pool of 10 connections; a limit per address is the proxy's job (the app does not see the visitor's address, it does not apply forwarded headers on that port).
 - `Cross-Origin-Resource-Policy: same-origin` on sites means other sites cannot hotlink their images; deliberate.
 - Unicode paths are compared byte for byte (invariant globalization): two names that look alike are two files.
 
 ## Findings of the independent review (2026-11-25) and what became of them
 
-Text corrections done on the day of the review; code waits for the orchestrator's go (building slots). One commit per point, with a test where possible.
+Commits: text corrections d68309f; the serving code with all points below in one commit (the points touch the same few files); the pipeline test in its own. `PipelineTests` needs a database (`scripts/test.sh`).
 
 | # | Finding | Fix | Test | State |
 |---|---|---|---|---|
-| 1 | All drafts share one preview origin (service worker, open tab) | `Clear-Site-Data: "storage"` on the redeeming redirect; `worker-src 'none'` on the preview host; 404 to `Service-Worker: script`; only GET redeems; rest accepted for 1.0 and written in ARCHITECTURE.md | planned | text done, code open |
-| 2a | Personal paths in docs | removed | none | done |
-| 2b | Default refused names are the owner's subdomains | generic names in code, the rest in `pages.refusedNames`, own label and preview label at run time | planned | open |
-| 3 | Port split fails open | bind both ports in code, other ports 404, `UseRouting` written down, 421 on the app port for site and preview hosts | planned | open |
-| 4 | Index and folder can drift apart | book with own token, start-up repair (also `.upload-*`) | planned | open |
-| 5 | A move keeps the old content type | derive from the path | planned | open |
-| 6 | `external` widens more than it says | list directives one by one, keep `connect-src` and `frame-src` `'self'`, say it in the app | planned | open |
-| 7 | Host cache keeps junk keys | do not cache impossible hosts, cap length | planned | open |
-| 8 | Preview 404 differs from the default | marks only after a session is found | planned | open (sentence in this file corrected) |
-| 9 | Folder redirect writes the decoded path | encoded path | planned | open |
-| N | Notes (Permissions-Policy, port in `Host`, log 500s, audit entries, symlinks, `_settings` struct, invalidate by version, lock on delete, SVG sandbox, Dockerfile port, read-only root) | each in its own commit | planned | open |
-| + | Test through the real pipeline with a database; limit and own pool for the sites port; forwarded headers on the sites port (which host the proxy passes) | with the above | planned | open |
+| 1 | All drafts share one preview origin | `Clear-Site-Data: "storage"` on the redeeming redirect; `worker-src 'none'` on previews; 404 to any request with a `Service-Worker` header on the preview host; only GET redeems; the open-tab case accepted for 1.0 (ARCHITECTURE.md) | `A_found_preview_has_no_worker_and_clears_the_storage_of_the_last_draft`, `Nobody_registers_a_service_worker_on_the_preview_host`, `Only_get_uses_a_link_up`. R (browser): after the redirect `localStorage` and IndexedDB of the earlier page on that host were gone and the cookie was kept; **a registered worker could not be tried**: the Browser pane refuses every service worker, also the app's own ("unknown error when fetching the script") | done; worker removal not seen |
+| 2a | Personal paths in docs | removed | grep | done |
+| 2b | Default refused names are the owner's subdomains | generic list in code (`www api admin mail ftp mta-sts autoconfig autodiscover wpad pages`), the label of the preview host added at run time, the rest in `pages.refusedNames` (empty) | `The_default_list_is_generic_and_names_no_app_of_the_family`, `Reserved_names_are_refused` | done |
+| 3 | Port split fails open | both ports bound in code (`ConfigureKestrel`), the Dockerfile has no port variable; 8081 sites, 8080 app, any other port 404; `UseRouting()` written after the two branches; 421 on the app port for the preview host and for the host of an existing site | `Only_the_two_ports_are_something_and_any_other_is_nothing`, `PipelineTests` (421, port 9999 and 0) | done |
+| 4 | Index and folder can drift apart | booking (rows, totals, rename) with a token of its own (1 minute) once the body is read; start-up repair removes unbooked files, `.upload-*`, rows without a file, folders of gone sites | `SiteRepairTests` (5). R: stray file, leftover and orphan folder removed at restart, logged | done |
+| 5 | A move keeps the old content type | type from the path when serving and when listing | `The_type_comes_from_the_path_not_from_what_was_stored` | done |
+| 6 | `external` widens more than it says | five lists one by one (`img`, `font`, `style`, `media`, `script`), `connect-src 'self'` and `frame-src 'self'` always; the app says what it allows | `The_switch_widens_only_the_five_source_lists_and_never_connect_or_frames` | done |
+| 7 | Host cache keeps junk keys | a host that can never be a site is not looked up or kept; length cap 253; cache cleared at 1000 entries | `Hosts_are_compared_without_case_port_and_trailing_dot`, `The_name_of_a_site_comes_from_the_host` | done |
+| 8 | Preview 404 differs from the default | the marks only with a found session; sentence corrected | `The_preview_host_without_a_session_answers_exactly_like_any_other_404` | done |
+| 9 | Redirect writes the decoded path | `PathString.ToUriComponent()`. R (browser): `/d%C3%B6k%C3%BC` went to `/d%C3%B6k%C3%BC/` and showed the page (whether the old code failed was not tried) | `A_non_ascii_folder_redirects_with_the_encoded_path` | done |
+| N1 | `Permissions-Policy: ""` | a real list (as the base) | `Every_kind_of_answer_carries_the_headers_and_the_policy` | done |
+| N2 | Port in `Host` | stripped for compare, also in the settings (so `localhost:8081` still works) | `The_port_of_the_host_is_not_part_of_the_name_and_a_forwarded_host_means_nothing` | done |
+| N3 | Silent 500 | logged (the exception only, never host, path or content) | none (a log line) | done |
+| N4 | Audit | entries `site.publish`, `site.unpublish`, `site.delete`, `pages.settings` in the base's audit; the settings go through `PUT /api/pages-settings` (the card uses it) | R: not looked at in the history card | done, not looked at |
+| N5 | Symlinks | `ResolveReal`: a file or any folder on the way that is a link is not used (serve, write, read back, move, delete); the repair does not follow links | `A_path_through_a_link_is_not_resolved`, `A_link_inside_a_site_folder_is_neither_followed_nor_removed` | done |
+| N6 | `_settings` struct | immutable object reference | none (a refactor) | done |
+| N7 | Lookup racing an invalidate | version counter: a result is only kept if no invalidate happened meanwhile | none (hard to provoke) | done, untested |
+| N8 | Lock on delete, folder move over the limit | delete takes the site's lock; a folder move checks every new path | none for the lock; move: not tested | done, partly untested |
+| N9 | Pool and limit of the sites port | own pool of 10 connections, at most 64 requests at once (503 with `Retry-After`); no per-address limit (reason in the known gaps) | `A_busy_sites_port_tells_visitors_to_come_back` | done |
+| N10 | SVG from elsewhere | `sandbox` in the policy of every `image/svg+xml` answer | `A_vector_picture_is_sandboxed_and_a_page_is_not` | done |
+| N11 | Dockerfile port, read-only root | `EXPOSE 8080 8081`; `read_only: true` with `/tmp` as tmpfs; the app started healthy and wrote only to the volume | R | done |
+| + | Test through the real pipeline with a database | `PipelineTests` (2 tests) | see above | done |
+| + | Forwarded headers on the sites port | written in ARCHITECTURE.md: not applied; the proxy must pass the original `Host`; `X-Forwarded-Host` and `Forwarded` are ignored | `The_port_of_the_host_is_not_part_of_the_name_and_a_forwarded_host_means_nothing` | done |
+| base | The base's session cookie loses `__Host-` without HTTPS | for the base (the orchestrator) | | not ours |

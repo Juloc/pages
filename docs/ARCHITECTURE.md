@@ -52,7 +52,7 @@ Accounts, sessions, audit and settings come from the base. The domain suffix, th
 ## Upload and path safety
 
 - Normalise every path: split on `/`, refuse empty, `.`, `..`, absolute, backslash, NUL, control characters, a leading dot segment (**no dot-files**), names over 255 bytes or paths over 1024.
-- Resolve to a full path and check it is still inside the site folder; refuse a path whose file or any parent inside the site folder is a link (never create links; archives are not unpacked in 1.0). **Planned, not built yet.**
+- Resolve to a full path and check it is still inside the site folder; refuse a path whose file or any parent inside the site folder is a link (never create links; archives are not unpacked in 1.0). **Built (`SitePaths.ResolveReal`).**
 - The base's guard limits bodies to 64 KiB unless a path is listed exactly. `PUT /api/sites/{id}/files/{**path}` declares its own limit through the per-endpoint body limit (base 0.3.4); the guard is not worked around.
 - Limits checked **before and while** writing (stream with a counter, stop at the limit, delete the partial file): 50 MB per file, 200 MB and 2000 files per site. A replaced file counts its difference.
 - Write to a temp file in the same folder, then rename (a visitor never sees half a file); update `site_file` and the totals in one transaction.
@@ -60,7 +60,7 @@ Accounts, sessions, audit and settings come from the base. The domain suffix, th
 
 ## Serving (sites port)
 
-1. Take `Host`, lower-case. As built the port is **kept** and compared as sent (the settings may carry a port for trying on one machine); behind the proxy the host has no port. What the proxy must pass and what the app does with a forwarded host is to be written down (open item). Look up `site` where `host` matches and `state = 'published'`. Cached for a few seconds; invalidated on change.
+1. Take `Host`, lower-case. The port is stripped before comparing, in the request and in the settings (so a setting such as `localhost:8081` still works for trying on one machine). Look up `site` where `host` matches and `state = 'published'`. Cached for a few seconds; invalidated on change.
 2. Unknown or draft: one plain default page, status 404, same body for both (a draft's existence does not leak).
 3. Path: normalise as above; `/` and any folder get `index.html`; no listing; no match is 404. Only GET and HEAD; ranges and `ETag` (from `sha256`) supported.
 4. Headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'self' 'unsafe-inline' data:; frame-ancestors 'none'; form-action 'none'`. Per site a switch `external` (off by default, "may load from other servers": fonts, pictures, scripts from elsewhere) widens **only the source lists** (`https:` in the fetch directives) and keeps `frame-ancestors 'none'` and `form-action 'none'`. Next to the switch the app shows why a site with a font from elsewhere is broken without it, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy` empty, `Cache-Control: no-cache` with `ETag`. HSTS is the proxy's.
@@ -113,7 +113,11 @@ Only security-critical and pure logic. **Split by port:** every app path (`/`, `
 - The sites branch is `app.MapWhen` on `Connection.LocalPort == 8081`, before `UseBase`; it builds its own headers and does not use the base's. The file index is asked per request (one row), the site by host from a 5 second cache.
 - Settings are `pages.domain` and `pages.previewHost` (a port may follow, so `localhost:8081` works for trying on one machine); the host name of a site is computed, not stored.
 - Preview tokens live in the table `previews` (`link` once, `session` for the cookie).
-- Not built yet: the repair of differences between folder and index at start, the proxy client (milestone 3).
+- After the review: both ports are bound in code; the app port refuses (421) the hosts of sites and of the preview; the sites port has its own pool (10) and a limit of 64 requests at once; the start-up repair exists (`SiteRepair`); not built yet: the proxy client (milestone 3).
+
+## Forwarded headers on the sites port
+
+The sites branch runs before the base's pipeline, so `UseForwardedHeaders` never applies to it: the host is the `Host` header of the connection. **The proxy in front must pass the original `Host` of the visitor** (Caddy does by default); `X-Forwarded-Host`, `Forwarded` and `X-Forwarded-Proto` are ignored on that port. If the proxy rewrites `Host` (for example to the upstream's address) every site answers 404, which is safe and visible. The preview link's scheme is taken from the app port, where the base's forwarded-proto handling applies for a trusted proxy. The app port answers 421 for the preview host and for the host of any existing site, so a mistaken route that points a site name at the app port is refused, not served.
 
 ## Decisions (orchestrator, 2026-11-25)
 

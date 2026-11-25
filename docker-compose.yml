@@ -96,6 +96,10 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # nothing is written outside the data volume: the root file system is read-only, /tmp is memory
+    read_only: true
+    tmpfs:
+      - /tmp
     # the server asks itself (the runtime image has no curl): healthy means the server answers and the database too
     healthcheck:
       test: ["CMD", "dotnet", "Pages.dll", "health"]
