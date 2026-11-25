@@ -76,4 +76,8 @@ export default {
   'settings.previewHostHint': 'Ein eigener Hostname, der Entwürfe zeigt, zum Beispiel preview.<Domain>. Leer lassen für keine Vorschau.',
   'settings.hostInvalid': 'Nur Kleinbuchstaben, Ziffern, Punkte und Striche und optional ein Port.',
   'err.preview_none': 'Es ist kein Vorschau-Host gesetzt. Setze einen in den Einstellungen.',
+  'history.site.publish': 'Seite veröffentlicht',
+  'history.site.unpublish': 'Seite zurückgenommen',
+  'history.site.delete': 'Seite gelöscht',
+  'history.pages.settings': 'Domain oder Vorschau-Host geändert',
 };

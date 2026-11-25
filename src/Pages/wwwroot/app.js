@@ -49,8 +49,8 @@ function run(me) {
     onSignOut: async () => { const r = await api('POST', '/api/auth/logout'); if (r && r.hubLogoutUrl) location.assign(r.hubLogoutUrl); else location.reload(); },
   });
   document.body.append(frame.el);
-  const pages = router({ '/': listPage, '/sites/:id': sitePage, '/settings': () => settingsPage(me) }, frame);
   const failed = (e) => toast(errorText(e), { kind: 'danger' });
+  const pages = router({ '/': listPage, '/sites/:id': sitePage, '/settings': () => settingsPage(me) }, frame);
 
   /* ---------- the sites ---------- */
   async function listPage() {

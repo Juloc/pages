@@ -76,4 +76,8 @@ export default {
   'settings.previewHostHint': 'A host name of its own that shows drafts, for example preview.<domain>. Leave empty for no preview.',
   'settings.hostInvalid': 'Only lower case letters, digits, dots and dashes, and an optional port.',
   'err.preview_none': 'No preview host is set. Set one in the settings.',
+  'history.site.publish': 'Site published',
+  'history.site.unpublish': 'Site taken back',
+  'history.site.delete': 'Site deleted',
+  'history.pages.settings': 'Domain or preview host changed',
 };
