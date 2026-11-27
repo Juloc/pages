@@ -1,8 +1,11 @@
 # State: where pages stands
 
+**2026-11-27: version 0.1.0 released** (tag `v0.1.0`, image `ghcr.io/juloc/pages:0.1.0`, public repository on GitHub). This chat is now the project's chief, release and deployment included; every release and deploy needs the owner's yes, asked right before. Deployment on the server is being done by the proxy app's chat with the owner's yes, from `deploy/stack/docker-compose.yml`. First use: replace the old Paperless-backup mini-site, which runs in a temporary container until then; its route moves to pages after the upload. Milestone 3 (the automatic route) comes later.
+
+
 Updated 2026-11-25 by the project's own chat. Every session updates this page at the end of its work.
 
-- **Scope agreed** (2026-11-24, confirmed 2026-11-25): [SCOPE.md](SCOPE.md). **Architecture** with the orchestrator's corrections: [ARCHITECTURE.md](ARCHITECTURE.md). Nothing is pushed.
+- **Scope agreed** (2026-11-24, confirmed 2026-11-25): [SCOPE.md](SCOPE.md). **Architecture** with the orchestrator's corrections: [ARCHITECTURE.md](ARCHITECTURE.md). Pushed to GitHub since 0.1.0.
 - **Built:** the start app from base 0.3.4 (accent 215, `check-app.sh` clean).
   - **1a to 1c** sites and files: data, API, the pages (list, site with files, editor, limits, DE/EN).
   - **2a** the sites port (8081): split by local port first in the pipeline, lookup by host, headers and policy, files with ETag and ranges, one 404 for draft and unknown.
