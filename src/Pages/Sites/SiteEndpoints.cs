@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Web;
 using Base.Web.Auth;
 using Base.Web.Settings;
+using Pages.Proxy;
 using Pages.Serving;
 
 namespace Pages.Sites;
@@ -11,9 +12,15 @@ public sealed record SiteRequest(string? Name, bool? External);
 public sealed record PreviewLink(string Url);
 public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
 public sealed record MoveRequest(string? From, string? To);
-/// <summary>The route of a site: its state, its host name (null while no domain is set), the sites port the host has to point to, and whether a preview host is set.</summary>
-/// <summary>SitesTarget: where the route has to point (the setting), or null; then the page names the container port <c>SitesPort</c>.</summary>
-public sealed record RouteInfo(string State, string? Host, int SitesPort, bool PreviewAvailable, string? SitesTarget = null);
+/// <summary>
+/// The route of a site: its state, its host name (null while no domain is set), the sites port the host has to point to, and whether a preview host is set.
+/// SitesTarget: where the route has to point (the setting), or null; then the page names the container port <c>SitesPort</c>.
+/// Automatic: the proxy client is configured and on (otherwise the route is made by hand). Want, Reason (a code of the proxy), Since, CheckedAt, CertificateUntil: what the
+/// proxy last said. Trouble: <c>key</c>, <c>busy</c> or <c>unreachable</c> while the client has trouble, with BusyUntil and LastGood; PollStopped: nobody is looking actively any more.
+/// </summary>
+public sealed record RouteInfo(string State, string? Host, int SitesPort, bool PreviewAvailable, string? SitesTarget = null,
+    bool Automatic = false, string? Want = null, string? Reason = null, DateTimeOffset? Since = null, DateTimeOffset? CheckedAt = null, DateTimeOffset? CertificateUntil = null,
+    string? Trouble = null, DateTimeOffset? BusyUntil = null, DateTimeOffset? LastGood = null, bool PollStopped = false);
 
 /// <summary>The API of the sites. Only the administrator (the owner) makes and changes sites (SEC-03).</summary>
 internal static class SiteEndpoints
@@ -107,15 +114,28 @@ internal static class SiteEndpoints
             return Results.Ok(new PreviewLink($"{ctx.Request.Scheme}://{host}{Previews.LinkPath}{token}"));
         });
 
-        // what the person does by hand until the proxy app does it: the host name and where it has to point
-        sites.MapGet("{id:guid}/route", async (Guid id, HttpContext ctx, SiteStore store, SettingsStore settings) =>
+        // the route: what the proxy last said, or (without the client) what the person does by hand: the host name and where it has to point
+        sites.MapGet("{id:guid}/route", async (Guid id, HttpContext ctx, SiteStore store, SettingsStore settings, RouteStore routes, ProxySettingsStore proxy, ProxyStatus status, TimeProvider clock) =>
+            await RouteOf(id, ctx, store, settings, routes, proxy, status, clock));
+
+        // "Ask again": the owner's button after a refusal (the job never does it by itself), or the first ask of a site published while the client was off
+        sites.MapPost("{id:guid}/route/ask", async (Guid id, HttpContext ctx, SiteStore store, SettingsStore settings, RouteStore routes, ProxySettingsStore proxy, ProxyStatus status, TimeProvider clock, RouteSignal signal, AuditStore audit) =>
         {
             if (await store.FindAsync(ctx.Person().UserId, id, ctx.RequestAborted) is not { } site) return Error.NotFound().ToHttp();
-            var all = await settings.GetInstanceAsync(ctx.RequestAborted);
-            var domain = all.TryGetValue(SitesSettings.Domain, out var d) ? System.Text.Json.JsonSerializer.Deserialize<string>(d) : null;
-            var preview = all.TryGetValue(SitesSettings.PreviewHost, out var p) ? System.Text.Json.JsonSerializer.Deserialize<string>(p) : null;
-            var target = Read(all, SitesSettings.SitesTarget);
-            return Results.Ok(new RouteInfo(site.RouteState, string.IsNullOrEmpty(domain) ? null : site.Name + "." + domain, SiteServer.Port, !string.IsNullOrEmpty(preview), target.Length > 0 ? target : null));
+            if (!(await proxy.GetAsync(ctx.RequestAborted)).Active) return Error.Conflict("proxy.not_configured", "The proxy is not set up.").ToHttp();
+            if (site.State != "published") return Error.Conflict("site.not_published", "The site is not published.").ToHttp();
+            await routes.AskAsync(ctx.Person().UserId, id, RouteHosts.Of(site.Name, await routes.DomainAsync(ctx.RequestAborted)), ctx.RequestAborted);
+            signal.Wake();
+            await audit.AddAsync(ctx.Person().UserName, "site.route.ask", ClientAddress.Key(ctx.Connection.RemoteIpAddress), site.Name, ctx.RequestAborted);
+            return await RouteOf(id, ctx, store, settings, routes, proxy, status, clock);
+        });
+
+        // "Check now": one more look at the proxy, whatever the schedule says
+        sites.MapPost("{id:guid}/route/check", async (Guid id, HttpContext ctx, SiteStore store, RouteSignal signal) =>
+        {
+            if (await store.FindAsync(ctx.Person().UserId, id, ctx.RequestAborted) is null) return Error.NotFound().ToHttp();
+            signal.RequestPoll();
+            return Results.NoContent();
         });
 
         // the files of a site; the site must be the person's own (DATA-03)
@@ -155,6 +175,19 @@ internal static class SiteEndpoints
             var moved = await files.MoveAsync(id, from, to, ctx.RequestAborted);
             return moved.Ok ? Results.NoContent() : moved.Error!.ToHttp();
         });
+    }
+
+    private static async Task<IResult> RouteOf(Guid id, HttpContext ctx, SiteStore store, SettingsStore settings, RouteStore routes, ProxySettingsStore proxy, ProxyStatus status, TimeProvider clock)
+    {
+        if (await store.FindAsync(ctx.Person().UserId, id, ctx.RequestAborted) is not { } site || await routes.InfoAsync(ctx.Person().UserId, id, ctx.RequestAborted) is not { } row) return Error.NotFound().ToHttp();
+        var all = await settings.GetInstanceAsync(ctx.RequestAborted);
+        var domain = all.TryGetValue(SitesSettings.Domain, out var d) ? System.Text.Json.JsonSerializer.Deserialize<string>(d) : null;
+        var preview = all.TryGetValue(SitesSettings.PreviewHost, out var p) ? System.Text.Json.JsonSerializer.Deserialize<string>(p) : null;
+        var target = Read(all, SitesSettings.SitesTarget);
+        var active = (await proxy.GetAsync(ctx.RequestAborted)).Active;
+        var s = status.Read(clock.GetUtcNow());
+        return Results.Ok(new RouteInfo(row.State, string.IsNullOrEmpty(domain) ? null : site.Name + "." + domain, SiteServer.Port, !string.IsNullOrEmpty(preview), target.Length > 0 ? target : null,
+            active, row.Want, row.Reason, row.Since, row.CheckedAt, row.CertUntil, active ? s.Trouble : null, s.BusyUntil, s.LastGood, active && s.PollStopped));
     }
 
     private static IResult PathInvalid => Error.Invalid("path_invalid", "The path is not allowed.").ToHttp();

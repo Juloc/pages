@@ -16,7 +16,7 @@ namespace Pages.Tests;
 /// sites. The test server has no ports, so a filter at the very start of the pipeline sets the local port of each request from the header X-Test-Port
 /// (8080 the app, 8081 the sites, anything else). Needs PAGES_TEST_DB (scripts/test.sh starts a throwaway PostgreSQL); without it the tests are skipped.
 /// </summary>
-public sealed class PipelineTests : IAsyncLifetime
+public sealed partial class PipelineTests : IAsyncLifetime
 {
     private static string? Admin => Environment.GetEnvironmentVariable("PAGES_TEST_DB");
     private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
@@ -28,7 +28,9 @@ public sealed class PipelineTests : IAsyncLifetime
     private HttpClient _http = null!;
     private string _cookie = "";
 
-    private sealed class App(string connection, string data) : WebApplicationFactory<Program>
+    private readonly FakeProxy _proxy = new();
+
+    private sealed class App(string connection, string data, FakeProxy proxy) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -36,7 +38,13 @@ public sealed class PipelineTests : IAsyncLifetime
             builder.UseSetting("BASE_SETUP_CODE", Setup);
             builder.UseSetting("BASE_SECRET_KEY", Key);
             builder.UseSetting("BASE_DATA", data);
-            builder.ConfigureServices(s => s.AddTransient<IStartupFilter, PortFilter>());
+            builder.ConfigureServices(s =>
+            {
+                s.AddTransient<IStartupFilter, PortFilter>();
+                // the proxy app is the stand-in; the background job is left out, the tests step the engine themselves (no race with a timer)
+                s.AddSingleton<Pages.Proxy.IProxyClient>(sp => proxy.Client(sp.GetRequiredService<Pages.Proxy.IProxyConfigSource>()));
+                foreach (var d in s.Where(d => d.ImplementationType == typeof(Pages.Proxy.RouteJob)).ToList()) s.Remove(d);
+            });
         }
     }
 
@@ -60,7 +68,7 @@ public sealed class PipelineTests : IAsyncLifetime
         await using (var admin = NpgsqlDataSource.Create(Admin!))
             await using (var cmd = admin.CreateCommand($"create schema {_schema}")) await cmd.ExecuteNonQueryAsync();
         var connection = new NpgsqlConnectionStringBuilder(Admin!) { SearchPath = _schema, MaxPoolSize = 20, ConnectionIdleLifetime = 15 }.ConnectionString;
-        _app = new App(connection, _data);
+        _app = new App(connection, _data, _proxy);
         _http = _app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false, BaseAddress = new Uri("http://localhost") });
 
         // the first account, as the setup assistant does it over HTTP

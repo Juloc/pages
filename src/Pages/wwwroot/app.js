@@ -1,7 +1,7 @@
 /* Pages: small static sites, each a name and a folder of files. Texts through t() (I18N-01), the frame from shell(), pages from router(),
  * data through api(), forms with field(), dialogs from the kit. */
-import { addMessages, t, fmtDate } from '/base/i18n.js';
-import { h, icon, api, shell, router, openDialog, openMenu, confirmDialog, toast, field, switchField, formValues, showErrors, clearErrors, emptyState, badge, errorText, ApiError } from '/base/base.js';
+import { addMessages, t, fmtDate, hasKey } from '/base/i18n.js';
+import { h, icon, api, shell, router, openDialog, openMenu, confirmDialog, toast, field, switchField, formValues, showErrors, clearErrors, emptyState, badge, notice, passwordField, submit, errorText, ApiError } from '/base/base.js';
 import { start } from '/base/auth.js';
 import { appearanceCard, securityCard, devicesCard, historyCard, installationCard, aboutCard } from '/base/account.js';
 import { peopleCard } from '/base/people.js';
@@ -17,6 +17,15 @@ start({ icon: 'globe', onSignedIn: run });
 
 const MB = 1024 * 1024;
 const LIMITS = { files: 2000, site: 200 * MB, file: 50 * MB };   // the same numbers as SiteLimits on the server, shown to the person
+
+/* The states of a route at the proxy (chip colour) and the reasons it can give; every text is a key `sites.route.<state>`, `sites.route.line.<state>`,
+ * `sites.route.reason.<code>` in de.js and en.js (a test reads both lists). Older names for "this name is not free" are the same text. */
+const ROUTE_CHIP = { none: 'neutral', asked: 'accent', cert_pending: 'accent', active: 'ok', refused: 'danger', removing: 'neutral' };
+const REASON_ALIAS = { host_taken: 'name_unavailable', name_taken: 'name_unavailable', name_reserved: 'name_unavailable' };
+const reasonText = (code) => { const k = 'sites.route.reason.' + (REASON_ALIAS[code] || code); return hasKey(k) ? t(k) : t('sites.route.reason.unknown'); };
+/** A taken-back site whose route is still being removed shows "being removed", whatever the last answer was. */
+const shownState = (route, published) => (!published && route.want === 'absent' && route.state !== 'none' ? 'removing' : (route.state in ROUTE_CHIP ? route.state : 'none'));
+const routePending = (route) => ['asked', 'cert_pending', 'removing'].includes(route.state) || route.want === 'absent';
 
 function fmtBytes(n) {
   if (n < 1024) return n + ' B';
@@ -82,7 +91,7 @@ function run(me) {
 
   /* ---------- one site and its files ---------- */
   async function sitePage({ id }) {
-    const [site, files, route] = await Promise.all([api('GET', '/api/sites/' + encodeURIComponent(id)), api('GET', `/api/sites/${encodeURIComponent(id)}/files`), api('GET', `/api/sites/${encodeURIComponent(id)}/route`)]);
+    const [site, files, firstRoute] = await Promise.all([api('GET', '/api/sites/' + encodeURIComponent(id)), api('GET', `/api/sites/${encodeURIComponent(id)}/files`), api('GET', `/api/sites/${encodeURIComponent(id)}/route`)]);
     const base = `/api/sites/${site.id}/files/`;
     const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
     const refresh = () => pages.refresh();
@@ -183,21 +192,76 @@ function run(me) {
       try { const r = await api('POST', `/api/sites/${site.id}/preview`); if (win) { win.opener = null; win.location.href = r.url; } else toast(t('sites.previewBlocked'), { kind: 'danger' }); }
       catch (e) { if (win) win.close(); failed(e); }
     };
-    const routeChip = { none: ['sites.route.none', 'neutral'], asked: ['sites.route.asked', 'accent'], active: ['sites.route.active', 'ok'], refused: ['sites.route.refused', 'danger'], cert_pending: ['sites.route.cert', 'accent'] }[route.state] || ['sites.route.none', 'neutral'];
     const published = site.state === 'published';
-    const publishCard = () => h('section', { class: 'card stack' },
-      h('div', { class: 'cluster between' }, h('h2', { class: 'card-title', text: t('sites.publishing') }),
-        h('span', { class: 'cluster' }, published ? badge(t('sites.published'), 'ok') : badge(t('sites.draft'), 'accent'), badge(t(routeChip[0]), routeChip[1]))),
-      h('p', { class: 'muted', text: published ? t('sites.publishedText') : t('sites.draftText') }),
-      route.host ? h('dl', { class: 'facts' }, h('dt', { text: t('sites.host') }), h('dd', null, h('code', { text: route.host }))) : h('p', { class: 'muted', text: t('sites.noDomain') }),
-      published && route.state === 'none' ? h('div', { class: 'notice' }, icon('info'), h('div', null,
-        h('p', { text: t('sites.byHand') }),
-        route.host ? h('p', null, h('code', { text: route.sitesTarget ? t('sites.byHandTarget', { host: route.host, target: route.sitesTarget }) : t('sites.byHandRoute', { host: route.host, port: route.sitesPort }) })) : null,
-        route.host && !route.sitesTarget ? h('p', { text: t('sites.byHandPortHint') }) : null)) : null,
-      h('div', { class: 'cluster' },
+    let route = firstRoute;
+    const routeUrl = `/api/sites/${encodeURIComponent(site.id)}/route`;
+    const publishing = h('section', { class: 'card stack' });
+    const ask = async () => {
+      try { route = await api('POST', routeUrl + '/ask'); toast(t('sites.route.asking'), { kind: 'ok' }); render(); watch(); } catch (e) { failed(e); }
+    };
+    const check = async () => {
+      try { await api('POST', routeUrl + '/check'); } catch (e) { failed(e); return; }
+      setTimeout(async () => { try { route = await api('GET', routeUrl); render(); } catch { /* the next look tries again */ } }, 1500);
+    };
+    // the line about the proxy's trouble: the last state stays visible next to it
+    const troubleLine = () => {
+      if (route.trouble === 'busy') return t('sites.route.trouble.busy', { time: route.busyUntil ? fmtDate(route.busyUntil, { timeStyle: 'medium' }) : '' });
+      if (route.trouble === 'key') return t('sites.route.trouble.key');
+      if (route.trouble === 'unreachable') return route.lastGood ? t('sites.route.trouble.unreachable', { time: fmtDate(route.lastGood) }) : t('sites.route.trouble.unreachableNever');
+      return null;
+    };
+    const routeLines = (state) => {
+      const out = [];
+      if (published && state === 'none' && !route.automatic) {
+        out.push(h('div', { class: 'notice' }, icon('info'), h('div', null,
+          h('p', { text: t('sites.byHand') }),
+          route.host ? h('p', null, h('code', { text: route.sitesTarget ? t('sites.byHandTarget', { host: route.host, target: route.sitesTarget }) : t('sites.byHandRoute', { host: route.host, port: route.sitesPort }) })) : null,
+          route.host && !route.sitesTarget ? h('p', { text: t('sites.byHandPortHint') }) : null)));
+      } else if (route.automatic && published && state === 'none') {
+        out.push(h('p', { class: 'muted', text: t('sites.route.askFirstText') }));
+      } else if (route.automatic && state !== 'none') {
+        out.push(h('p', { class: 'muted', text: t('sites.route.line.' + state) }));
+        if (state === 'refused' || (state === 'asked' && route.reason)) out.push(notice(reasonText(route.reason), state === 'refused' ? 'danger' : 'info'));
+        if (state === 'active' && route.certificateUntil) out.push(h('p', { class: 'muted', text: t('sites.route.certUntil', { date: fmtDate(route.certificateUntil, { dateStyle: 'medium' }) }) }));
+      }
+      if (route.automatic && route.trouble && troubleLine()) out.push(notice(troubleLine(), route.trouble === 'key' ? 'danger' : 'warn'));
+      if (route.automatic && route.pollStopped && routePending(route)) out.push(h('p', { class: 'muted', text: t('sites.route.trouble.stopped') }));
+      return out;
+    };
+    const render = () => {
+      const state = shownState(route, published);
+      const buttons = [
         published ? h('button', { class: 'btn outline', type: 'button', onclick: () => setState(false) }, t('sites.unpublish')) : h('button', { class: 'btn primary', type: 'button', onclick: () => setState(true) }, icon('check'), t('sites.publish')),
-        route.previewAvailable ? h('button', { class: 'btn outline', type: 'button', onclick: preview }, icon('external'), t('sites.preview')) : null),
-      route.previewAvailable ? null : h('p', { class: 'muted', text: t('sites.previewNone') }));
+        route.previewAvailable ? h('button', { class: 'btn outline', type: 'button', onclick: preview }, icon('external'), t('sites.preview')) : null,
+        route.automatic && published && state === 'refused' ? h('button', { class: 'btn outline', type: 'button', onclick: ask }, icon('refresh'), t('sites.route.ask')) : null,
+        route.automatic && published && state === 'none' ? h('button', { class: 'btn outline', type: 'button', onclick: ask }, t('sites.route.askFirst')) : null,
+        route.automatic && routePending(route) ? h('button', { class: 'btn ghost', type: 'button', onclick: check }, icon('refresh'), t('sites.route.check')) : null,
+      ];
+      publishing.replaceChildren(
+        h('div', { class: 'cluster between' }, h('h2', { class: 'card-title', text: t('sites.publishing') }),
+          h('span', { class: 'cluster' }, published ? badge(t('sites.published'), 'ok') : badge(t('sites.draft'), 'accent'), badge(t('sites.route.' + state), ROUTE_CHIP[state]))),
+        h('p', { class: 'muted', text: published ? t('sites.publishedText') : t('sites.draftText') }),
+        route.host ? h('dl', { class: 'facts' }, h('dt', { text: t('sites.host') }), h('dd', null, h('code', { text: route.host }))) : h('p', { class: 'muted', text: t('sites.noDomain') }),
+        ...routeLines(state),
+        h('div', { class: 'cluster' }, ...buttons.filter(Boolean)),
+        route.previewAvailable ? null : h('p', { class: 'muted', text: t('sites.previewNone') }));
+    };
+    // while the proxy has not finished, look again every few seconds as long as this page is open (the job behind it polls on its own schedule)
+    let watching = false;
+    const watch = () => {
+      if (watching || !route.automatic || !routePending(route)) return;
+      watching = true;
+      const tick = async () => {
+        if (!publishing.isConnected) { watching = false; return; }
+        try { route = await api('GET', routeUrl); render(); } catch { /* try again */ }
+        if (routePending(route)) setTimeout(tick, 5000); else watching = false;
+      };
+      setTimeout(tick, 3000);
+    };
+    render();
+    // opening the page of a site that waits asks once more, also after the job stopped looking
+    if (route.automatic && routePending(route)) { api('POST', routeUrl + '/check').catch(() => { /* not important */ }); watch(); }
+    const publishCard = () => publishing;
 
     const external = switchField({ label: t('sites.external'), hint: t('sites.externalHint'), name: 'external', checked: site.external,
       onchange: async (e) => { try { await api('PATCH', '/api/sites/' + site.id, { external: e.target.checked }); toast(t('common.saved'), { kind: 'ok' }); } catch (err) { e.target.checked = !e.target.checked; failed(err); } } });
@@ -241,11 +305,51 @@ function run(me) {
     return h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('settings.sites') }), form);
   }
 
+  /* ---------- the proxy app: where the routes are asked for (address, key, on or off, a test) ---------- */
+  function proxyCard() {
+    const url = field({ label: t('settings.proxy.url'), name: 'url', type: 'url', hint: t('settings.proxy.urlHint'), placeholder: 'http://', maxlength: 200, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+    const key = passwordField({ label: t('settings.proxy.key'), name: 'key', hint: t('settings.proxy.keyHint'), autocomplete: 'off' });
+    const enabled = switchField({ label: t('settings.proxy.enabled'), hint: t('settings.proxy.enabledHint'), name: 'enabled' });
+    enabled.classList.remove('reverse');
+    const result = h('div', { 'aria-live': 'polite' });
+    let state = { keySet: false, url: null };
+    const testButton = h('button', { class: 'btn outline', type: 'button', text: t('settings.proxy.test') });
+    const form = submit(h('form', { class: 'form' }, url, key, enabled, result,
+      h('div', { class: 'form-actions' }, testButton, h('button', { class: 'btn primary', type: 'submit', text: t('common.save') }))),
+    async (v) => {
+      try { await api('PUT', '/api/pages-proxy', { url: v.url, key: v.key || undefined, enabled: !!form.elements.enabled.checked }); }
+      catch (e) { if (e instanceof ApiError && e.fields) throw e; if (e instanceof ApiError) { toast(errorText(e), { kind: 'danger' }); return; } throw e; }
+      form.elements.key.value = '';
+      toast(t('settings.proxy.saved'), { kind: 'ok' });
+      await load();
+    });
+    const show = (s) => {
+      state = s;
+      form.elements.url.value = s.url || '';
+      form.elements.enabled.checked = s.enabled;
+      form.elements.key.placeholder = s.keySet ? '••••••••' : '';
+      const hint = key.querySelector('.field-hint');
+      if (hint) hint.textContent = s.keySet ? t('settings.proxy.keyKept', { id: s.keyId || '' }) : t('settings.proxy.keyHint');
+      result.replaceChildren(...(s.trouble ? [notice(t('settings.proxy.trouble.' + s.trouble), 'warn')] : []));
+    };
+    const load = () => api('GET', '/api/pages-proxy').then(show).catch((e) => result.replaceChildren(notice(errorText(e), 'danger')));
+    testButton.addEventListener('click', async () => {
+      result.replaceChildren();
+      if (!state.url || !state.keySet) { result.replaceChildren(notice(t('settings.proxy.testSaveFirst'), 'danger')); return; }
+      testButton.disabled = true;
+      try { const r = await api('POST', '/api/pages-proxy/test'); result.replaceChildren(notice(t('settings.proxy.testOk', { label: r.label, used: r.used, max: r.max }), 'ok')); }
+      catch (e) { result.replaceChildren(notice(errorText(e), 'danger')); }
+      finally { testButton.disabled = false; }
+    });
+    load();
+    return h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('settings.proxy.title') }), h('p', { class: 'muted', text: t('settings.proxy.intro') }), form);
+  }
+
   /* ---------- settings: the cards of the base, with the app's own in between ---------- */
   function settingsPage(me) {
     return {
       title: t('settings.title'),
-      body: h('div', { class: 'page narrow stack l' }, appearanceCard(), me.roles.includes('admin') ? pagesCard() : null, securityCard(me), devicesCard(), historyCard(),
+      body: h('div', { class: 'page narrow stack l' }, appearanceCard(), me.roles.includes('admin') ? pagesCard() : null, me.roles.includes('admin') ? proxyCard() : null, securityCard(me), devicesCard(), historyCard(),
         me.roles.includes('admin') ? peopleCard(me) : null, me.roles.includes('admin') ? hubCard(me) : null,
         me.roles.includes('admin') ? installationCard() : null, aboutCard(me)),
     };

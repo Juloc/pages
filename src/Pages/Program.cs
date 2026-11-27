@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Data;
 using Base.Web;
 using Base.Web.Settings;
+using Pages.Proxy;
 using Pages.Serving;
 using Pages.Sites;
 
@@ -25,6 +26,18 @@ builder.AddBase(new BaseAppOptions("pages", "Pages", typeof(Program).Assembly)
 });
 // The files of the sites live in the app's data volume (next to the key file), so they are part of its backup.
 builder.Services.AddSingleton(new SiteFolders(Path.Combine(builder.Configuration["BASE_DATA"] ?? "data", "sites")));
+// the client of the proxy app (milestone 3): settings, the HTTP client, the stand-in-able interface, and the one background job
+builder.Services.AddSingleton<ProxySettingsStore>();
+builder.Services.AddSingleton<IProxyConfigSource>(sp => sp.GetRequiredService<ProxySettingsStore>());
+builder.Services.AddSingleton<RouteStore>();
+builder.Services.AddSingleton<IRouteStore>(sp => sp.GetRequiredService<RouteStore>());
+builder.Services.AddSingleton<ProxyStatus>();
+builder.Services.AddSingleton<RouteSignal>();
+builder.Services.AddSingleton<IProxyClient>(sp => new HttpProxyClient(
+    new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = Timeout.InfiniteTimeSpan },
+    sp.GetRequiredService<IProxyConfigSource>(), sp.GetRequiredService<ILogger<HttpProxyClient>>()));
+builder.Services.AddSingleton<RouteEngine>();
+builder.Services.AddHostedService<RouteJob>();
 builder.Services.AddSingleton<SiteStore>();
 builder.Services.AddSingleton<SiteFileStore>();
 builder.Services.AddSingleton(sp => SitesDb.Create(sp.GetRequiredService<IConfiguration>()["BASE_DB"] ?? throw new InvalidOperationException("BASE_DB is missing."), sp.GetRequiredService<IConfiguration>()["BASE_DB_PASSWORD_FILE"]));
@@ -60,6 +73,7 @@ app.UseRouting();
 app.UseBase();
 app.MapBase();
 app.MapSites();
+app.MapProxy();
 app.Run();
 return 0;
 

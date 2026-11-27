@@ -201,7 +201,18 @@ Only security-critical and pure logic. **Split by port:** every app path (`/`, `
 - The sites branch is `app.MapWhen` on `Connection.LocalPort == 8081`, before `UseBase`; it builds its own headers and does not use the base's. The file index is asked per request (one row), the site by host from a 5 second cache.
 - Settings are `pages.domain` and `pages.previewHost` (a port may follow, so `localhost:8081` works for trying on one machine); the host name of a site is computed, not stored.
 - Preview tokens live in the table `previews` (`link` once, `session` for the cookie).
-- After the review: both ports are bound in code; the app port refuses (421) the hosts of sites and of the preview; the sites port has its own pool (10) and a limit of 64 requests at once; the start-up repair exists (`SiteRepair`); not built yet: the proxy client (milestone 3).
+- After the review: both ports are bound in code; the app port refuses (421) the hosts of sites and of the preview; the sites port has its own pool (10) and a limit of 64 requests at once; the start-up repair exists (`SiteRepair`); the proxy client came with milestone 3 (below).
+
+## As built (milestone 3, version 0.2.0)
+
+The client of the proxy app is in `src/Pages/Proxy/`. Where it differs from the plan above (section 11 of the proxy app's text wins):
+- **Public only.** The grant is public, so there is no `protected` column and the body is always `{"protected":false}`; the preview host is not asked for (a route by hand).
+- **Columns:** `route_want`, `route_since` (null = not asked yet; this is how "to be sent" is told from "sent"), `route_checked_at`, and one more, `route_cert_until`; `route_state` also takes `removing`; table `route_removals(host, since, retry_after)` (migration 003). A row is removed as soon as the proxy accepted the delete (202, 204 or 404); polling to 404 is only done for sites.
+- **Settings** `pages.proxy.url`, `pages.proxy.key` (SecretBox, own owner id), `pages.proxy.enabled`; `/api/pages-proxy` (GET, PUT, POST `/test`). A wrong key on "Test" answers 409 `proxy.key_refused`, not 401 (the browser would read 401 as a lost session). A successful test clears "key refused".
+- **Engine** (`RouteEngine`, pure of time and database through `IRouteStore` and a `TimeProvider`): one step does at most one request and returns the wait; changes first (removals, deletes of taken-back sites, asks), then the poll. The poll applies `GET /routes` to every site with a wish. A site that was asked and is missing from the list becomes `refused / removed_by_owner`, except one that is already refused (the list need not hold refused hosts). A host with a port, or a missing domain, is never sent. 429 on a change that is not a delete pauses the whole client; a 429 on DELETE only pauses deletes (up to the given time, an hour for the daily limit) and is also stored in `route_removals.retry_after`.
+- `RouteSignal` wakes the job (publish, take back, rename, delete, settings, "Ask again", "Check now").
+- **Pages:** `GET /api/sites/{id}/route` also gives `automatic`, `want`, `reason`, `since`, `checkedAt`, `certificateUntil`, `trouble` (`busy`, `key`, `unreachable`), `busyUntil`, `lastGood`, `pollStopped`; `POST .../route/ask`, `POST .../route/check`. The site page looks again every 5 s while something waits.
+- **Not done:** a changed domain setting does not move the routes of published sites; the pre-check of a name against the grant's patterns (the proxy's answer decides); the "n of max" is shown only in the settings card.
 
 ## Forwarded headers on the sites port
 
