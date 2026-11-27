@@ -161,7 +161,7 @@ It brings `route_want` and the proxy's state together, idempotently, so a crash 
 
 ### The preview host is a route too
 
-The preview host (`preview.<domain>`) points at the same sites port and needs a route like a site: `pages` asks for it with the same `PUT`, **public**, an ordinary ask whose exact label the owner puts into the grant's list of patterns; it counts towards the maximum. It is asked **public** (the token and the short cookie are its protection; a sign-in of the proxy in front would be a second login for the owner). It is not a site, so it has no row in `sites`: its state is kept in the settings (`pages.previewRoute`: state, note, checked-at) and shown in the settings card. It is asked when the preview host setting is saved and the client is on.
+*(Superseded 2026-11-27: the preview host is a route by hand, see "As built at the proxy app".)* The preview host (`preview.<domain>`) points at the same sites port and needs a route like a site: `pages` asks for it with the same `PUT`, **public**, an ordinary ask whose exact label the owner puts into the grant's list of patterns; it counts towards the maximum. It is asked **public** (the token and the short cookie are its protection; a sign-in of the proxy in front would be a second login for the owner). It is not a site, so it has no row in `sites`: its state is kept in the settings (`pages.previewRoute`: state, note, checked-at) and shown in the settings card. It is asked when the preview host setting is saved and the client is on.
 
 ### What was settled with the proxy app (2026-11-25)
 
@@ -174,7 +174,10 @@ The preview host (`preview.<domain>`) points at the same sites port and needs a 
 ### As built at the proxy app (2026-11-27)
 
 - One code for every name that is not free (the owner's, another app's, under a wildcard route of the owner, reserved): `name_unavailable`, so a key cannot probe the owner's host names.
-- Patterns never contain a dot; a grant has several domains and **one** list of patterns. pages' grant: the family domain and the app's own domain (for the preview host below it), pattern "any free name", target the sites port, public, a maximum number of routes.
+- Patterns never contain a dot; a grant has domains and **one** list of patterns. pages' grant: the family domain only, pattern "any free name", target the sites port, public, a maximum number of routes. **The preview host stays a route made by hand** (it is below the app's own name, not a label of the family domain), so pages does not ask for it.
+- For a name pages does not hold yet, `limit_reached` (maximum, new names per day, changes per day) comes **before** `name_unavailable`: with a full quota pages cannot tell whether a name is free, and says "the proxy allows no more routes today or in total".
+- `DELETE` answers **202** with state `removing`, also for a host that was never live; it disappears afterwards (`GET` 404); a second `DELETE` of a gone host is 204. pages treats 202 and 204 alike and polls until 404.
+- A daily limit per grant (`changes_per_day`, 100 by default) counts new names, changes of `protected` and deletions. Over it a `PUT` is `200 refused / limit_reached`, a `DELETE` is `429` with `Retry-After: 3600`; pages keeps the removal queued and tries after that time.
 - Address: the proxy app joins the shared external Docker network with a fixed alias; pages' `deploy/stack` joins the same network with its app service only and uses `http://<alias>:8080/api/apps/v1` as the setting.
 
 ### Not touched by this contract (stays by hand)
