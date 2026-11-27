@@ -23,6 +23,10 @@ From the phone or the desktop, opened through the hub with its one sign-in: I gi
 | 3 | **The proxy app** | "Publish" asks the proxy app for route and certificate; state shown (asked, active, refused, certificate pending); "unpublish" removes the route. Until the proxy app can: a clear instruction which route to add by hand. |
 | 4 | **The hub** | Sign-in through the hub next to the app's own account, `/api/about`, opens inside the hub's window. |
 
+## After 1.0: the site kit and the AI builder (planned 2026-11-27)
+
+Planned with the owner in detail in [AI-SITES.md](AI-SITES.md). In short: **1.1** a site kit of pages' own (four themes, components, start templates), **1.2** "Mit KI erstellen" in pages through the JulOS AI gateway (proposals the owner previews and applies; scripts need his explicit approval), **1.3** the same from the JulOS assistant through an agent door that cannot publish. 1.0 (the automatic route) comes first.
+
 ## Rules special to this app
 
 - **Static only.** A served site never runs code and never reaches the app's API, sessions or other sites: own origin per site, no cookie of the app on a site, strict headers, no script of the app on a site.

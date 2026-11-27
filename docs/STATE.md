@@ -1,5 +1,7 @@
 # State: where pages stands
 
+**2026-11-27, planned:** the site kit and the AI builder ([AI-SITES.md](AI-SITES.md): 1.1 kit, 1.2 AI in pages, 1.3 JulOS assistant). Order: milestone 3 (automatic route, when the proxy app's milestone 7 is ready) first. Building goes slice by slice to Sonnet agents.
+
 **2026-11-27: version 0.1.0 released** (tag `v0.1.0`, image `ghcr.io/juloc/pages:0.1.0`, public repository on GitHub). This chat is now the project's chief, release and deployment included; every release and deploy needs the owner's yes, asked right before. Deployment on the server is being done by the proxy app's chat with the owner's yes, from `deploy/stack/docker-compose.yml`. First use: replace the old Paperless-backup mini-site, which runs in a temporary container until then; its route moves to pages after the upload. Milestone 3 (the automatic route) comes later.
 
 **2026-11-27, running:** pages 0.1.0 runs on the owner's server (stack from `deploy/stack`); the owner made his account; the first site (the old mini-site) is uploaded and published, with copies of its page at `privacy/` and `terms/` so the old links keep working (they now redirect to the folder with a slash). **0.1.1 deployed 2026-11-27** (the hand instruction shows the setting "Sites target"; set on the server). Deploys are done by this chat through the hub's terminal tile with the owner's yes. Open: (2) unknown paths of a site answer 404, the old server showed the page for every path; (3) no preview host set.
