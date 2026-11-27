@@ -151,7 +151,7 @@ It brings `route_want` and the proxy's state together, idempotently, so a crash 
 | `not_in_grant` | The proxy's grant does not list this domain. | change `pages.domain` or the grant |
 | `name_not_allowed` | The name does not fit the patterns of the grant. | rename the site |
 | `invalid_host` | The host name is not valid. | rename the site |
-| `host_taken`, `name_taken`, `name_reserved` | This name is not free at the proxy, choose another. | rename the site |
+| `name_unavailable` (also the older `host_taken`, `name_taken`, `name_reserved`) | This name is not free at the proxy, choose another. | rename the site |
 | `mode_not_allowed` | The grant does not allow public (or protected) routes. | change the choice or the grant |
 | `limit_reached` | The grant allows no more routes. | take another site back or raise the grant |
 | `grant_disabled`, `domain_disabled` | The owner switched this off in the proxy. | the owner, in the proxy |
@@ -170,6 +170,12 @@ The preview host (`preview.<domain>`) points at the same sites port and needs a 
 - A host with a port is never asked for (the client refuses it). No automatic re-ask after `refused` or `removed_by_owner`; "Ask again" is the owner's button. Rename is `DELETE` plus `PUT`, paced.
 - `GET /api/apps/v1/grant` returns the public part of the grant; `pages` plans with it: "Test connection", "2 of 5 routes", and a name pre-check against the patterns and the number in use (the pre-check only warns; the proxy's answer decides).
 - `blocked_by_drift` comes with the state `asked`: the page says "waiting for the proxy's owner" and active polling stops after an hour.
+
+### As built at the proxy app (2026-11-27)
+
+- One code for every name that is not free (the owner's, another app's, under a wildcard route of the owner, reserved): `name_unavailable`, so a key cannot probe the owner's host names.
+- Patterns never contain a dot; a grant has several domains and **one** list of patterns. pages' grant: the family domain and the app's own domain (for the preview host below it), pattern "any free name", target the sites port, public, a maximum number of routes.
+- Address: the proxy app joins the shared external Docker network with a fixed alias; pages' `deploy/stack` joins the same network with its app service only and uses `http://<alias>:8080/api/apps/v1` as the setting.
 
 ### Not touched by this contract (stays by hand)
 
