@@ -192,7 +192,8 @@ function run(me) {
       route.host ? h('dl', { class: 'facts' }, h('dt', { text: t('sites.host') }), h('dd', null, h('code', { text: route.host }))) : h('p', { class: 'muted', text: t('sites.noDomain') }),
       published && route.state === 'none' ? h('div', { class: 'notice' }, icon('info'), h('div', null,
         h('p', { text: t('sites.byHand') }),
-        route.host ? h('p', null, h('code', { text: t('sites.byHandRoute', { host: route.host, port: route.sitesPort }) })) : null)) : null,
+        route.host ? h('p', null, h('code', { text: route.sitesTarget ? t('sites.byHandTarget', { host: route.host, target: route.sitesTarget }) : t('sites.byHandRoute', { host: route.host, port: route.sitesPort }) })) : null,
+        route.host && !route.sitesTarget ? h('p', { text: t('sites.byHandPortHint') }) : null)) : null,
       h('div', { class: 'cluster' },
         published ? h('button', { class: 'btn outline', type: 'button', onclick: () => setState(false) }, t('sites.unpublish')) : h('button', { class: 'btn primary', type: 'button', onclick: () => setState(true) }, icon('check'), t('sites.publish')),
         route.previewAvailable ? h('button', { class: 'btn outline', type: 'button', onclick: preview }, icon('external'), t('sites.preview')) : null),
@@ -227,13 +228,14 @@ function run(me) {
   function pagesCard() {
     const form = h('form', { class: 'form' },
       field({ label: t('settings.domain'), name: 'domain', maxlength: 200, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('settings.domainHint') }),
+      field({ label: t('settings.sitesTarget'), name: 'sitesTarget', maxlength: 200, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('settings.sitesTargetHint') }),
       field({ label: t('settings.previewHost'), name: 'previewHost', maxlength: 200, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', hint: t('settings.previewHostHint') }),
       h('div', { class: 'cluster' }, h('button', { class: 'btn primary', type: 'submit' }, t('common.save'))));
-    api('GET', '/api/pages-settings').then((r) => { form.elements.domain.value = r.domain || ''; form.elements.previewHost.value = r.previewHost || ''; }).catch(failed);
+    api('GET', '/api/pages-settings').then((r) => { form.elements.domain.value = r.domain || ''; form.elements.previewHost.value = r.previewHost || ''; form.elements.sitesTarget.value = r.sitesTarget || ''; }).catch(failed);
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); clearErrors(form);
       const v = formValues(form);
-      try { await api('PUT', '/api/pages-settings', { domain: v.domain, previewHost: v.previewHost }); toast(t('common.saved'), { kind: 'ok' }); }
+      try { await api('PUT', '/api/pages-settings', { domain: v.domain, previewHost: v.previewHost, sitesTarget: v.sitesTarget }); toast(t('common.saved'), { kind: 'ok' }); }
       catch (err) { if (err instanceof ApiError && err.fields) showErrors(form, err); else failed(err); }
     });
     return h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('settings.sites') }), form);

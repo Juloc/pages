@@ -9,10 +9,11 @@ namespace Pages.Sites;
 
 public sealed record SiteRequest(string? Name, bool? External);
 public sealed record PreviewLink(string Url);
-public sealed record PagesSettings(string? Domain, string? PreviewHost);
+public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
 public sealed record MoveRequest(string? From, string? To);
 /// <summary>The route of a site: its state, its host name (null while no domain is set), the sites port the host has to point to, and whether a preview host is set.</summary>
-public sealed record RouteInfo(string State, string? Host, int SitesPort, bool PreviewAvailable);
+/// <summary>SitesTarget: where the route has to point (the setting), or null; then the page names the container port <c>SitesPort</c>.</summary>
+public sealed record RouteInfo(string State, string? Host, int SitesPort, bool PreviewAvailable, string? SitesTarget = null);
 
 /// <summary>The API of the sites. Only the administrator (the owner) makes and changes sites (SEC-03).</summary>
 internal static class SiteEndpoints
@@ -61,7 +62,7 @@ internal static class SiteEndpoints
         config.MapGet("", async (HttpContext ctx, SettingsStore settings) =>
         {
             var all = await settings.GetInstanceAsync(ctx.RequestAborted);
-            return Results.Ok(new PagesSettings(Read(all, SitesSettings.Domain), Read(all, SitesSettings.PreviewHost)));
+            return Results.Ok(new PagesSettings(Read(all, SitesSettings.Domain), Read(all, SitesSettings.PreviewHost), Read(all, SitesSettings.SitesTarget)));
         });
         config.MapPut("", async (PagesSettings body, HttpContext ctx, SettingsStore settings, SiteDirectory directory, AuditStore audit) =>
         {
@@ -70,11 +71,14 @@ internal static class SiteEndpoints
             var preview = (body.PreviewHost ?? "").Trim().ToLowerInvariant();
             if (domain.Length > 0 && !SitesSettings.IsHost(domain)) v.Fail("domain", Validator.NotValid);
             if (preview.Length > 0 && !SitesSettings.IsHost(preview)) v.Fail("previewHost", Validator.NotValid);
+            var target = (body.SitesTarget ?? "").Trim().ToLowerInvariant();
+            if (target.Length > 0 && !SitesSettings.IsHost(target)) v.Fail("sitesTarget", Validator.NotValid);
             if (v.Error is { } error) return error.ToHttp();
             await settings.SetInstanceAsync(SitesSettings.Domain, System.Text.Json.JsonSerializer.Serialize(domain), ctx.RequestAborted);
             await settings.SetInstanceAsync(SitesSettings.PreviewHost, System.Text.Json.JsonSerializer.Serialize(preview), ctx.RequestAborted);
+            await settings.SetInstanceAsync(SitesSettings.SitesTarget, System.Text.Json.JsonSerializer.Serialize(target), ctx.RequestAborted);
             directory.Invalidate();
-            await audit.AddAsync(ctx.Person().UserName, "pages.settings", ClientAddress.Key(ctx.Connection.RemoteIpAddress), $"domain={domain}; preview={preview}", ctx.RequestAborted);
+            await audit.AddAsync(ctx.Person().UserName, "pages.settings", ClientAddress.Key(ctx.Connection.RemoteIpAddress), $"domain={domain}; preview={preview}; target={target}", ctx.RequestAborted);
             return Results.NoContent();
         });
 
@@ -110,7 +114,8 @@ internal static class SiteEndpoints
             var all = await settings.GetInstanceAsync(ctx.RequestAborted);
             var domain = all.TryGetValue(SitesSettings.Domain, out var d) ? System.Text.Json.JsonSerializer.Deserialize<string>(d) : null;
             var preview = all.TryGetValue(SitesSettings.PreviewHost, out var p) ? System.Text.Json.JsonSerializer.Deserialize<string>(p) : null;
-            return Results.Ok(new RouteInfo(site.RouteState, string.IsNullOrEmpty(domain) ? null : site.Name + "." + domain, SiteServer.Port, !string.IsNullOrEmpty(preview)));
+            var target = Read(all, SitesSettings.SitesTarget);
+            return Results.Ok(new RouteInfo(site.RouteState, string.IsNullOrEmpty(domain) ? null : site.Name + "." + domain, SiteServer.Port, !string.IsNullOrEmpty(preview), target.Length > 0 ? target : null));
         });
 
         // the files of a site; the site must be the person's own (DATA-03)

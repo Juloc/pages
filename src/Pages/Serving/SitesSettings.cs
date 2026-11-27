@@ -10,11 +10,14 @@ public static class SitesSettings
     public const string Domain = "pages.domain";
     /// <summary>The one host that shows drafts (a preview host of its own, never a site's host). Empty: there is no preview.</summary>
     public const string PreviewHost = "pages.previewHost";
+    /// <summary>Where the proxy reaches the sites port from outside the container (host:port as the stack publishes it). Only shown in the hand instruction.</summary>
+    public const string SitesTarget = "pages.sitesTarget";
 
     public static IReadOnlyList<SettingRule> Rules { get; } =
     [
         new SettingRule(Domain, SettingScope.Instance, v => Host(v)),
         new SettingRule(PreviewHost, SettingScope.Instance, v => Host(v)),
+        new SettingRule(SitesTarget, SettingScope.Instance, v => Host(v)),
     ];
 
     /// <summary>Lower case letters, digits, dots and dashes, labels not starting or ending with a dash, an optional port. Empty clears it.</summary>

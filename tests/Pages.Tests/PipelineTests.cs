@@ -180,6 +180,14 @@ public sealed class PipelineTests : IAsyncLifetime
         }
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/", host: "preview.example.com", port: 8081, cookie: cookie)).StatusCode);
 
+        // the hand instruction names the container port until a target is set, then the target
+        var route = await Json(await Send(HttpMethod.Get, $"/api/sites/{blog}/route", signedIn: true));
+        Assert.Equal(8081, route.GetProperty("sitesPort").GetInt32());
+        Assert.True(!route.TryGetProperty("sitesTarget", out var noTarget) || noTarget.ValueKind == System.Text.Json.JsonValueKind.Null);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, "/api/pages-settings", new { domain = "example.com", previewHost = "preview.example.com", sitesTarget = "server.example.com:8091" }, signedIn: true)).StatusCode);
+        Assert.Equal("server.example.com:8091", (await Json(await Send(HttpMethod.Get, $"/api/sites/{blog}/route", signedIn: true))).GetProperty("sitesTarget").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, "/api/pages-settings", new { domain = "example.com", sitesTarget = "not a host!" }, signedIn: true)).StatusCode);
+
         // taking a site back is at once: the site answers 404 again
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/sites/{blog}/unpublish", signedIn: true)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/", host: "blog.example.com", port: 8081)).StatusCode);

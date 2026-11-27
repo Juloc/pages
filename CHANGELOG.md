@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.1.1
+
+- The hand instruction for a route named the port inside the container (8081). A new setting "Sites target" (where the proxy reaches the sites port, for example the port the stack publishes) is shown instead; without it the text says that 8081 is the port inside the container.
+
 ## 0.1.0
 
 The first release: enough to serve small static sites, with the route added by hand in the proxy.
