@@ -2,6 +2,8 @@
 
 **2026-11-27: version 0.1.0 released** (tag `v0.1.0`, image `ghcr.io/juloc/pages:0.1.0`, public repository on GitHub). This chat is now the project's chief, release and deployment included; every release and deploy needs the owner's yes, asked right before. Deployment on the server is being done by the proxy app's chat with the owner's yes, from `deploy/stack/docker-compose.yml`. First use: replace the old Paperless-backup mini-site, which runs in a temporary container until then; its route moves to pages after the upload. Milestone 3 (the automatic route) comes later.
 
+**2026-11-27, running:** pages 0.1.0 runs on the owner's server (stack from `deploy/stack`); the owner made his account; the first site (the old mini-site) is uploaded and published, with copies of its page at `privacy/` and `terms/` so the old links keep working (they now redirect to the folder with a slash). Open: (1) the hand instruction on a site shows the container's port (8081), not the port the stack publishes; say "the sites port of the stack" instead; (2) unknown paths of a site answer 404, the old server showed the page for every path; (3) no preview host set.
+
 
 Updated 2026-11-25 by the project's own chat. Every session updates this page at the end of its work.
 
