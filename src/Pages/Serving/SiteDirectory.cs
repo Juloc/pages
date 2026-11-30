@@ -7,7 +7,7 @@ using Pages.Sites;
 namespace Pages.Serving;
 
 /// <summary>What the sites port needs to know about a site to answer for it.</summary>
-public sealed record ServedSite(Guid Id, string Name, bool External);
+public sealed record ServedSite(Guid Id, string Name, bool External, bool FallbackIndex = false);
 
 public sealed record FileFacts(long Bytes, string Type, byte[] Sha256);
 
@@ -61,7 +61,7 @@ public sealed class SiteDirectory(SitesDb sitesDb, SettingsStore settings) : ISi
         if (_sites.TryGetValue(host, out var hit) && hit.Until > DateTimeOffset.UtcNow) return hit.Site;
         var version = _version;
         var site = await sitesDb.Data.FirstAsync(
-            "select id, name, external from sites where name = $1 and state = 'published'", r => new ServedSite(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), ct, name);
+            "select id, name, external, fallback_index from sites where name = $1 and state = 'published'", r => new ServedSite(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetBoolean(3)), ct, name);
         if (version == _version)
         {
             if (_sites.Count >= MaxCached) _sites.Clear();            // hostile host names cannot fill the memory

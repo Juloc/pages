@@ -5,14 +5,14 @@ using Pages.Proxy;
 
 namespace Pages.Sites;
 
-public sealed record Site(Guid Id, string Name, string State, bool External, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 /// <summary>The sites of a person. Every statement names the owner (DATA-03).</summary>
 public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Serving.SiteDirectory directory, SiteFileStore files, ProxySettingsStore proxy, RouteStore routes, RouteSignal signal)
 {
-    private const string Columns = "id, name, state, external, route_state, route_note, bytes, files, created_at, updated_at";
+    private const string Columns = "id, name, state, external, fallback_index, route_state, route_note, bytes, files, created_at, updated_at";
 
-    private static Site Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetString(4), r.TextOrNull(5), r.GetInt64(6), r.GetInt32(7), r.Time(8), r.Time(9));
+    private static Site Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4), r.GetString(5), r.TextOrNull(6), r.GetInt64(7), r.GetInt32(8), r.Time(9), r.Time(10));
 
     public Task<List<Site>> ListAsync(Guid userId, CancellationToken ct = default) =>
         db.QueryAsync($"select {Columns} from sites where user_id = $1 order by name", Read, ct, userId);
@@ -48,7 +48,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
     }
 
     /// <summary>Changes the name and/or the switch. A rename of a site that has a route at the proxy queues the old host for removal and, when the site is published, asks for the new one.</summary>
-    public async Task<Result<Site>> UpdateAsync(Guid userId, Guid id, string? name, bool? external, CancellationToken ct = default)
+    public async Task<Result<Site>> UpdateAsync(Guid userId, Guid id, string? name, bool? external, bool? fallbackIndex, CancellationToken ct = default)
     {
         var cfg = await proxy.GetAsync(ct);
         var domain = await routes.DomainAsync(ct);
@@ -69,12 +69,12 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
                 var askNew = renamed && state == "published" && newHost is not null && (hadRoute || cfg.Active);
                 if (askNew) await conn.ExecAsync(tx, "delete from route_removals where host = $1", ct, newHost!);
                 await using var up = conn.Cmd(tx,
-                    $"update sites set name = coalesce($3, name), external = coalesce($4, external), updated_at = now(), " +
+                    $"update sites set name = coalesce($3, name), external = coalesce($4, external), fallback_index = coalesce($7, fallback_index), updated_at = now(), " +
                     "route_want = case when not $5 then route_want when $6 then 'present' else 'none' end, " +
                     "route_state = case when not $5 then route_state when $6 then 'asked' else 'none' end, " +
                     "route_since = case when $5 then null else route_since end, route_note = case when $5 then null else route_note end, " +
                     "route_checked_at = case when $5 then null else route_checked_at end, route_cert_until = case when $5 then null else route_cert_until end " +
-                    $"where user_id = $1 and id = $2 returning {Columns}", userId, id, name, external, renamed, askNew);
+                    $"where user_id = $1 and id = $2 returning {Columns}", userId, id, name, external, renamed, askNew, fallbackIndex);
                 await using var rd = await up.ExecuteReaderAsync(ct);
                 await rd.ReadAsync(ct);
                 return Read(rd);

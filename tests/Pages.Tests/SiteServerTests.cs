@@ -54,9 +54,9 @@ public sealed class SiteServerTests : IDisposable
         public readonly Dictionary<(Guid, string), FileFacts> Files = [];
         public string? Preview { get; set; }
         public SiteFolders? Folders;
-        public void Add(string name, bool external, bool published, Dictionary<string, string> files, SiteFolders folders)
+        public void Add(string name, bool external, bool published, Dictionary<string, string> files, SiteFolders folders, bool fallback = false)
         {
-            var site = new ServedSite(Guid.NewGuid(), name, external);
+            var site = new ServedSite(Guid.NewGuid(), name, external, fallback);
             Sites[name] = site; Published[name] = published;
             foreach (var (path, text) in files)
             {
@@ -67,7 +67,7 @@ public sealed class SiteServerTests : IDisposable
                 Files[(site.Id, path)] = new FileFacts(bytes.Length, ContentTypes.For(path), SHA256.HashData(bytes));
             }
         }
-        public void Publish(string n, bool e, Dictionary<string, string> f) => Add(n, e, true, f, Folders!);
+        public void Publish(string n, bool e, Dictionary<string, string> f, bool fallback = false) => Add(n, e, true, f, Folders!, fallback);
         public void Draft(string n, Dictionary<string, string> f) => Add(n, false, false, f, Folders!);
         public Task<ServedSite?> FindPublishedAsync(string host, CancellationToken ct)
         {
@@ -98,6 +98,26 @@ public sealed class SiteServerTests : IDisposable
         Assert.Equal("docs", (await Get("blog.example.com", "/docs/")).Body);
         Assert.Equal("body{}", (await Get("blog.example.com", "/css/site.css")).Body);
         Assert.Equal("text/css; charset=utf-8", (await Get("BLOG.Example.com", "/css/site.css")).Headers.ContentType);
+    }
+
+    [Fact]
+    public async Task With_the_fallback_switch_an_unknown_path_shows_the_start_page_and_nothing_else_changes()
+    {
+        _dir.Publish("spa", false, new() { ["index.html"] = "<h1>spa</h1>", ["app.js"] = "js", ["docs/index.html"] = "docs" }, fallback: true);
+        _dir.Publish("empty", false, new() { ["a.html"] = "a" }, fallback: true);
+        File.WriteAllText(Path.Combine(_folders.Of(_dir.Sites["spa"].Id), ".hidden"), "dot");
+        var r = await Get("spa.example.com", "/some/where");
+        Assert.Equal(200, r.Status);
+        Assert.Equal("<h1>spa</h1>", r.Body);
+        Assert.Equal("text/html; charset=utf-8", r.Headers.ContentType);
+        Assert.Contains("default-src", r.Headers.ContentSecurityPolicy.ToString());
+        Assert.Equal("", (await Get("spa.example.com", "/some/where", "HEAD")).Body);
+        Assert.Equal("js", (await Get("spa.example.com", "/app.js")).Body);                  // a real file still wins
+        Assert.Equal(301, (await Get("spa.example.com", "/docs")).Status);                  // a folder without slash still redirects
+        foreach (var bad in new[] { "/.hidden", "/../x", "/%2e%2e/x", "/a/.git/x", "/_kit/x", "/_kit", "/_kit/" })
+            Assert.Equal(404, (await Get("spa.example.com", bad)).Status);
+        Assert.Equal(404, (await Get("empty.example.com", "/nothing")).Status);              // no root index.html
+        Assert.Equal(404, (await Get("blog.example.com", "/some/where")).Status);            // switch off
     }
 
     [Fact]

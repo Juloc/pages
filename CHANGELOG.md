@@ -10,6 +10,7 @@ The automatic route: publishing asks the proxy app for the route and the certifi
 - One background job brings the wish (`route_want`) and the proxy's state together: publish asks, take back removes, rename and delete leave a removal that is retried; polling every 5 s, 30 s, 2 min while something waits; 20 requests and 8 changes a minute at most; a refusal is never asked again by itself ("Ask again" is the owner's button); a wrong key stops the client, an unreachable proxy keeps the last state.
 - The site page shows the route state, the reason in words, the certificate's end date, "Check now" and "Ask again". Without the client everything works as before (hand instruction).
 - New in the stack file: the app joins the external network `proxy`.
+- Per-site switch "Every unknown address shows the start page" (off by default): an unknown path answers 200 with the site's root `index.html` instead of 404; dot-files, invalid paths and `/_kit/` stay 404. Migration 004.
 - Migration 003: route columns on `sites` and the table `route_removals`.
 
 ## 0.1.1

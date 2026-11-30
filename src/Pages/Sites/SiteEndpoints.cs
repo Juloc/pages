@@ -8,7 +8,7 @@ using Pages.Serving;
 
 namespace Pages.Sites;
 
-public sealed record SiteRequest(string? Name, bool? External);
+public sealed record SiteRequest(string? Name, bool? External, bool? FallbackIndex = null);
 public sealed record PreviewLink(string Url);
 public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
 public sealed record MoveRequest(string? From, string? To);
@@ -52,7 +52,7 @@ internal static class SiteEndpoints
             string? name = null;
             if (body.Name is not null) name = await CheckName(v, body.Name, settings, ctx.RequestAborted);
             if (v.Error is { } error) return error.ToHttp();
-            var changed = await store.UpdateAsync(ctx.Person().UserId, id, name, body.External, ctx.RequestAborted);
+            var changed = await store.UpdateAsync(ctx.Person().UserId, id, name, body.External, body.FallbackIndex, ctx.RequestAborted);
             return changed.Match(Results.Ok, e => e.ToHttp());
         });
 

@@ -266,6 +266,9 @@ function run(me) {
     const external = switchField({ label: t('sites.external'), hint: t('sites.externalHint'), name: 'external', checked: site.external,
       onchange: async (e) => { try { await api('PATCH', '/api/sites/' + site.id, { external: e.target.checked }); toast(t('common.saved'), { kind: 'ok' }); } catch (err) { e.target.checked = !e.target.checked; failed(err); } } });
 
+    const fallback = switchField({ label: t('sites.fallback'), hint: t('sites.fallbackHint'), name: 'fallbackIndex', checked: site.fallbackIndex,
+      onchange: async (e) => { try { await api('PATCH', '/api/sites/' + site.id, { fallbackIndex: e.target.checked }); toast(t('common.saved'), { kind: 'ok' }); } catch (err) { e.target.checked = !e.target.checked; failed(err); } } });
+
     return {
       title: site.name, back: '#/',
       actions: [
@@ -283,7 +286,7 @@ function run(me) {
           h('p', { class: 'muted', text: t('files.limits', { files: files.length, maxFiles: LIMITS.files, size: fmtBytes(site.bytes), maxSize: fmtBytes(LIMITS.site), maxFile: fmtBytes(LIMITS.file) }) }),
           h('progress', { class: 'meter', max: '100', value: String(used(site.bytes, LIMITS.site)), 'aria-label': t('files.usage') }),
           files.length ? h('ul', { class: 'list lines' }, files.map(fileRow)) : h('p', { class: 'muted', text: t('files.none') })),
-        h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('sites.settings') }), external,
+        h('section', { class: 'card stack' }, h('h2', { class: 'card-title', text: t('sites.settings') }), external, fallback,
           h('dl', { class: 'facts' }, h('dt', { text: t('sites.created') }), h('dd', { text: fmtDate(site.createdAt) }), h('dt', { text: t('sites.updated') }), h('dd', { text: fmtDate(site.updatedAt) })))),
     };
   }

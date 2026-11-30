@@ -126,8 +126,13 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
                 ctx.Response.Headers.Location = ctx.Request.PathBase.ToUriComponent() + new PathString(raw).ToUriComponent() + "/" + ctx.Request.QueryString;
                 return;
             }
-            await NotFoundAsync(ctx);
-            return;
+            // a site that handles every address itself: the start page, status 200 (never for a path of the reserved prefix; the root index.html must exist)
+            if (site.FallbackIndex && path != "_kit" && !path.StartsWith("_kit/", StringComparison.OrdinalIgnoreCase)
+                && await directory.FindFileAsync(site.Id, "index.html", ct) is { } root)
+            {
+                path = "index.html"; facts = root;
+            }
+            else { await NotFoundAsync(ctx); return; }
         }
         var full = SitePaths.ResolveReal(folders.Of(site.Id), path);
         if (full is null || !File.Exists(full)) { await NotFoundAsync(ctx); return; }

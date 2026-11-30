@@ -121,6 +121,27 @@ public sealed partial class PipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_fallback_switch_is_set_by_patch_carried_in_the_site_and_served_on_the_sites_port()
+    {
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, "/api/pages-settings", new { domain = "example.com", previewHost = "preview.example.com" }, signedIn: true)).StatusCode);
+        var id = await MakeSite("spa", "<h1>start</h1>");
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/sites/{id}/publish", signedIn: true)).StatusCode);
+        Assert.False((await Json(await Send(HttpMethod.Get, $"/api/sites/{id}", signedIn: true))).GetProperty("fallbackIndex").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/x/y", host: "spa.example.com", port: 8081)).StatusCode);
+        var patched = await Send(HttpMethod.Patch, $"/api/sites/{id}", new { fallbackIndex = true }, signedIn: true);
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        Assert.True((await Json(patched)).GetProperty("fallbackIndex").GetBoolean());
+        Assert.True((await Json(await Send(HttpMethod.Get, $"/api/sites/{id}", signedIn: true))).GetProperty("fallbackIndex").GetBoolean());
+        var served = await Send(HttpMethod.Get, "/x/y", host: "spa.example.com", port: 8081);
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+        Assert.Equal("<h1>start</h1>", await Text(served));
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/.hidden", host: "spa.example.com", port: 8081)).StatusCode);
+        // another field in a PATCH leaves the switch alone
+        await Send(HttpMethod.Patch, $"/api/sites/{id}", new { external = true }, signedIn: true);
+        Assert.True((await Json(await Send(HttpMethod.Get, $"/api/sites/{id}", signedIn: true))).GetProperty("fallbackIndex").GetBoolean());
+    }
+
+    [Fact]
     public async Task The_two_ports_a_published_site_a_draft_and_the_preview_through_the_whole_pipeline()
     {
         var settings = await Send(HttpMethod.Put, "/api/pages-settings", new { domain = "example.com", previewHost = "preview.example.com" }, signedIn: true);

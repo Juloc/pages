@@ -19,6 +19,8 @@ export default {
   'sites.deleteText': '“{name}” and all its files are deleted for good.',
   'sites.deleted': 'Site deleted',
   'sites.settings': 'Settings',
+  'sites.fallback': 'Every unknown address shows the start page',
+  'sites.fallbackHint': 'For sites that handle all addresses themselves. Off: unknown addresses show "not found".',
   'sites.external': 'May load from other servers',
   'sites.externalHint': 'Off: the site may only use its own files. On: pictures, fonts, styles, media and scripts may also come from other servers over https. The site still cannot send data to other servers or show other pages in frames.',
   'sites.created': 'Created',

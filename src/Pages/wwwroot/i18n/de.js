@@ -19,6 +19,8 @@ export default {
   'sites.deleteText': '„{name}“ und alle Dateien werden endgültig gelöscht.',
   'sites.deleted': 'Seite gelöscht',
   'sites.settings': 'Einstellungen',
+  'sites.fallback': 'Jede unbekannte Adresse zeigt die Startseite',
+  'sites.fallbackHint': 'Für Seiten, die alle Adressen selbst behandeln. Aus: unbekannte Adressen zeigen „nicht gefunden“.',
   'sites.external': 'Darf von anderen Servern laden',
   'sites.externalHint': 'Aus: die Seite darf nur ihre eigenen Dateien nutzen. An: Bilder, Schriften, Stile, Medien und Skripte dürfen auch von anderen Servern über https kommen. Die Seite kann trotzdem keine Daten an andere Server schicken und keine fremden Seiten in Rahmen zeigen.',
   'sites.created': 'Angelegt',

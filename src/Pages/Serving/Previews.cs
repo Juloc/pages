@@ -44,8 +44,8 @@ public sealed class PreviewStore(SitesDb sitesDb, TimeProvider clock) : IPreview
     }
 
     public Task<ServedSite?> FindSessionAsync(string token, CancellationToken ct) =>
-        db.FirstAsync("select s.id, s.name, s.external from previews p join sites s on s.id = p.site_id where p.token_hash = $1 and p.kind = 'session' and p.expires_at > $2",
-            r => new ServedSite(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), ct, Hash(token), clock.GetUtcNow());
+        db.FirstAsync("select s.id, s.name, s.external, s.fallback_index from previews p join sites s on s.id = p.site_id where p.token_hash = $1 and p.kind = 'session' and p.expires_at > $2",
+            r => new ServedSite(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetBoolean(3)), ct, Hash(token), clock.GetUtcNow());
 }
 
 /// <summary>
