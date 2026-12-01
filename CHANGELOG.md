@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## 0.2.0
+## 0.2.0 (2026-12-01)
 
 The automatic route: publishing asks the proxy app for the route and the certificate.
 
@@ -13,11 +13,11 @@ The automatic route: publishing asks the proxy app for the route and the certifi
 - Per-site switch "Every unknown address shows the start page" (off by default): an unknown path answers 200 with the site's root `index.html` instead of 404; dot-files, invalid paths and `/_kit/` stay 404. Migration 004.
 - Migration 003: route columns on `sites` and the table `route_removals`.
 
-## 0.1.1
+## 0.1.1 (2026-11-27)
 
 - The hand instruction for a route named the port inside the container (8081). A new setting "Sites target" (where the proxy reaches the sites port, for example the port the stack publishes) is shown instead; without it the text says that 8081 is the port inside the container.
 
-## 0.1.0
+## 0.1.0 (2026-11-27)
 
 The first release: enough to serve small static sites, with the route added by hand in the proxy.
 

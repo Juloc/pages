@@ -1,8 +1,14 @@
 # Pages
 
-One container plus PostgreSQL, built on the shared base (version 0.3.4, a copy in `base/`).
+Small static websites from one place: give a site a name, put its files in, look at the draft, publish it under its own address.
 
-## Start
+- **Sites in minutes:** upload files or whole folders, edit small text files in the browser, see the size and file limits at a glance.
+- **Drafts stay private:** a draft is only visible to you, through a short-lived preview link.
+- **Publishing makes the address:** with the family's proxy app connected, publishing asks it for the route and the certificate; taking a site back removes them.
+- **Safe by default:** every site has its own address, strict security headers, no directory listings and no hidden files; a site can never reach the app itself.
+- **Works on its own:** one container plus PostgreSQL; sign-in through the hub of the family is optional.
+
+## Install
 
 ```bash
 docker compose up -d --build
