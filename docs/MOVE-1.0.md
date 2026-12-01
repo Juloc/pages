@@ -1,0 +1,49 @@
+# Moving pages to base 1.0 (plan)
+
+Status: **planned 2026-12-01, nothing built.** Building starts only after the app `finance` has finished its own move (one app at a time) and with the owner's go. Planned on Opus; every slice is built by a Sonnet agent (C-20) from the brief below, then reviewed, run and looked at before it is merged into `dev`. This page is a work note: it goes away when the move is done.
+
+## What changes and what does not
+
+- **Changes:** the whole interface of the app (port 8080). Base 1.0 has no JavaScript kit and no JSON endpoints for pages any more: every screen becomes a C# page rendered on the server that works without script (PAGE-01), every endpoint becomes a service in three layers (`Data`, `Logic`, `Service`, SVC-01), texts move to `Texts/de.txt` and `en.txt`, each page keeps a budget of 3 service calls, 3 database trips, 100 kB and 30 ms (PERF).
+- **Does not change:** the sites port (8081) and the preview host: their own small pipeline (`Serving/`), branched off by the local port **before** `UseBase` (base 1.0 still lets the app make the four calls itself, so the branch stays first). The database schema: no migration is changed. The site folders on disk. The proxy client's engine (`Proxy/`), only its settings and its screen move.
+- **Gets simpler:** `Serving/HubFraming.cs` goes: base 1.0 allows the connected hub's origin as a frame ancestor itself (`SecurityHeaders.CspFramedBy`, "embeddable").
+
+A trial run of `scripts/migrate-1.0.sh` on a throw-away copy (2026-12-01) worked: base 0.3.4 to 1.0.1, 141 texts converted, 19 endpoints to become services, 37 text keys renamed to lower case, 3 timer tricks in the script (the route polling), 10 findings of `check-app.sh` (Compose not minimal, the database port, 0.x leftovers, the system clock read in 3 files, no Dockerfile health check, README without Install and screenshot).
+
+## The screens of 1.0
+
+| Address | What | Parts of the base |
+|---|---|---|
+| `/` | the sites: name, state chip, route chip, files and size; "Neue Seite" | table (rows as cards on a phone), chips, toolbar |
+| `/sites/new` | name of a new site | form page |
+| `/sites/{id}` | one site: publishing (state, route state with reason, certificate date, publish / take back, ask again, check now, preview), files (table; row actions edit, download, move, delete), upload, new file, the limits (meter), its switches (`external`, `fallback_index`), rename, delete | table, FileDrop, meter, PostButton, chips, SettingsGroup, LiveRegion |
+| `/sites/{id}/edit?path=` | the text editor (a textarea, saved by a form post) | form page, `MaxBody` |
+| `/sites/{id}/move?path=` | rename or move a file or folder | form page |
+| `/sites/{id}/download?path=` | a file as a download, never as a page of the app | a page that answers a file (or a raw door) |
+| `/settings` | the app's own settings: domain, preview host, sites target, and the proxy app (address, key kept secret, switch, "Test" with "n of max routes") | SettingsGroup, the base's settings pages beside it |
+
+- **Deleting** goes through the base's confirmation (`/confirm`); deleting a site is a step-up where the base asks for one.
+- **The route state while it waits** was polled by script every few seconds; in 1.0 it is a `LiveRegion` on the site page that the route job updates through `LiveHub.PublishRegion` after it changes a state (no timers in the page). Without script the page shows the state of its load and "Jetzt prüfen".
+- **The preview** is a form with `target="_blank"` that posts to `/sites/{id}/preview` and is answered with a redirect to the one-time link (works without script).
+- **Upload of a folder:** the base's `FileDrop` takes several files but has no folder choice (`webkitdirectory`). Stopgap in pages (C-14, marked with a comment naming the base), reported to the base chief; whether the browser sends the folder path in a form post is checked by running in slice P2 before it is relied on.
+
+## Slices (each: a Sonnet brief, runnable at its end, tested, looked at, merged into `dev`)
+
+| Slice | Content | Done when |
+|---|---|---|
+| **P0** move | `scripts/migrate-1.0.sh` on branch `migrate-1.0`; the definition and the four calls in a host class (id `pages`, roles `admin` with permissions `sites.read`, `sites.write`, `settings.write`), the sites branch first; builds | the app starts, the base's own pages (sign-in, account, people, settings) work, the sites port serves as before (the existing `SiteServerTests` pass) |
+| **P1** services | every endpoint of the report becomes a service in `Service/` with the SQL moved as it is into `Logic/` (today's `SiteStore`, `SiteFileStore`, proxy settings); the system clock read in 3 files goes to `TimeProvider` (CODE-05); unit tests stay, the pipeline tests ask services | all tests green; `check-app.sh` shows no CODE-05 |
+| **P2** pages | the screens above, with page styles from today's `app.css` (`Pages/<Name>/<Name>Page.css`), texts in both files, the folder upload stopgap, the live region | every screen at 375 / 820 / 1440 px, light and dark, with and without script (`tools/walkthrough.sh`); budgets held (`PageBudgetTests` with `budget-seed.sql`) |
+| **P3** clean | `wwwroot/app.js`, `i18n/`, `index.html`, the 0.x worker removed; Compose minimal and the database without a port (OPS-01/02); Dockerfile with `HEALTHCHECK` as `new-app.sh` writes it; CI as `new-app.sh` writes it, triggers `main` and `dev`, actions pinned by hash, Dependabot monthly | `base/tools/check.sh` says `check: green` |
+| **P4** product page | README by DOC-01 to DOC-05 (English, Install from nothing, screenshots with made-up data made by `tools/walkthrough.sh --pictures`), `docs/LESSONS.md`, the release notes | the README reads as a product page |
+
+## Risks and how they are met
+
+- **The sites port must stay first and untouched.** P0 keeps `MapWhen` before `UseBase` and the existing tests of the port and of the preview pass unchanged; a test asks every page address of 1.0 on the sites port and expects the site's 404.
+- **Uploads of 50 MB through a form post** instead of a raw `PUT`: the page declares `MaxBody = 50 MB`; the file store keeps streaming with the limits (it reads the form's file stream, not a buffer). Checked with a 51 MB file (refused) and a 49 MB file (taken).
+- **The data on the server stays as it is** (no migration changes); the old version can be started again from its tag.
+- **Base lacks a part:** reported to the base chief at once, built here as a marked stopgap (C-14).
+
+## Open for the owner
+
+- The order of versions: release 0.2.0 (the automatic route, still on base 0.3.4) first and test it against the real caddy, then move; or move first and release both together as 1.0.

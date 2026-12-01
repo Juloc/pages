@@ -1,5 +1,7 @@
 # State: where pages stands
 
+**2026-12-01, the move to base 1.0 is planned** ([MOVE-1.0.md](MOVE-1.0.md)): slices P0 to P4, built after `finance` has moved and with the owner's go. A trial run of the migration script on a copy worked.
+
 **2026-11-29, the family's order (from the base chief, owner's plan):** caddy first, then pages. **pages waits until caddy 1.0**, then: push 0.2.0 (3 local commits, not pushed), test "Publish" against the real caddy, fix the 404 on unknown paths and the preview host, README and releases by DOC-01 to DOC-05 (base rules), base 0.4.12 (minimal Compose, the database without a port, `docs/LESSONS.md`, kebab-case names), commits as `Juloc <25334456+Juloc@users.noreply.github.com>` (the 3 local commits must be re-authored before the push), actions pinned by hash, Dependabot monthly, docs in English. Push and release only with the owner's yes.
 
 
