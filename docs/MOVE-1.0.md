@@ -25,7 +25,7 @@ A trial run of `scripts/migrate-1.0.sh` on a throw-away copy (2026-12-01) worked
 - **Deleting** goes through the base's confirmation (`/confirm`); deleting a site is a step-up where the base asks for one.
 - **The route state while it waits** was polled by script every few seconds; in 1.0 it is a `LiveRegion` on the site page that the route job updates through `LiveHub.PublishRegion` after it changes a state (no timers in the page). Without script the page shows the state of its load and "Jetzt prüfen".
 - **The preview** is a form with `target="_blank"` that posts to `/sites/{id}/preview` and is answered with a redirect to the one-time link (works without script).
-- **Upload of a folder:** the base's `FileDrop` takes several files but has no folder choice (`webkitdirectory`). Stopgap in pages (C-14, marked with a comment naming the base), reported to the base chief; whether the browser sends the folder path in a form post is checked by running in slice P2 before it is relied on.
+- **Upload of a folder:** the base's `FileDrop` has no folder choice yet; the base adds a `Folder` option in 1.0.2. Until then a stopgap in pages (C-14, marked with a comment naming the base), its shape sent to the base chief when it works. Check by running what Chromium and Firefox put in the multipart file name. The path is untrusted: normalised to `/`, refused for `..`, a leading `/`, a drive letter, `\\`, NUL, control characters and empty segments (today's `SitePaths.Normalize` plus a depth cap), with caps on the depth, the number of files and the total size, and the page's `MaxBody` set to that total. Tests with `../x` and `/etc/x`.
 
 ## Slices (each: a Sonnet brief, runnable at its end, tested, looked at, merged into `dev`)
 
@@ -39,7 +39,7 @@ A trial run of `scripts/migrate-1.0.sh` on a throw-away copy (2026-12-01) worked
 
 ## Risks and how they are met
 
-- **The sites port must stay first and untouched.** P0 keeps `MapWhen` before `UseBase` and the existing tests of the port and of the preview pass unchanged; a test asks every page address of 1.0 on the sites port and expects the site's 404.
+- **The sites port must stay first and untouched** (agreed with the base chief, `docs/DECISIONS.md`). P0 keeps `MapWhen` before `UseBase` and the existing tests of the port and of the preview pass unchanged; a test asks every page address of 1.0 on the sites port and expects the site's 404.
 - **Uploads of 50 MB through a form post** instead of a raw `PUT`: the page declares `MaxBody = 50 MB`; the file store keeps streaming with the limits (it reads the form's file stream, not a buffer). Checked with a 51 MB file (refused) and a 49 MB file (taken).
 - **The data on the server stays as it is** (no migration changes); the old version can be started again from its tag.
 - **Base lacks a part:** reported to the base chief at once, built here as a marked stopgap (C-14).
