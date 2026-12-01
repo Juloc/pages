@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.1 (2026-12-01)
+
+- Fix: the list of routes from the proxy app (`{"items": [...]}`) was not read, so a published site stayed "asked" with "proxy unreachable" although its route was live.
+
 ## 0.2.0 (2026-12-01)
 
 The automatic route: publishing asks the proxy app for the route and the certificate.

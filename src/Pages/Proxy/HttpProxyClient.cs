@@ -40,8 +40,11 @@ public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, 
     {
         var raw = await SendAsync(HttpMethod.Get, "routes", null, ct);
         if (raw.Outcome != ProxyOutcome.Ok) return Trouble<IReadOnlyList<ProxyRoute>>(raw);
-        // the list is a JSON array, or an object that holds one under "routes"
-        var array = raw.Json is { ValueKind: JsonValueKind.Array } a ? a : raw.Json is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty("routes", out var r) && r.ValueKind == JsonValueKind.Array ? r : (JsonElement?)null;
+        // the proxy app answers {"items": [...]}; a bare array or {"routes": [...]} is taken too
+        JsonElement? array = raw.Json is { ValueKind: JsonValueKind.Array } a ? a : null;
+        if (array is null && raw.Json is { ValueKind: JsonValueKind.Object } o)
+            foreach (var name in new[] { "items", "routes" })
+                if (o.TryGetProperty(name, out var r) && r.ValueKind == JsonValueKind.Array) { array = r; break; }
         if (array is null) return Bad<IReadOnlyList<ProxyRoute>>("list");
         var routes = new List<ProxyRoute>();
         foreach (var item in array.Value.EnumerateArray()) if (ParseRoute(item) is { } route) routes.Add(route);

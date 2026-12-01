@@ -70,7 +70,8 @@ public sealed class FakeProxy : HttpMessageHandler
         var rest = path[Door.Length..];
         if (rest == "/grant") return Json(200, new { name = "pages", label = "Pages", mode = "public", domains = new[] { "example.com" }, patterns = Array.Empty<string>(), anyName = true, max = Max, used = Routes.Count, newNamesPerDay = 20, enabled = true });
         if (rest == "/routes" && request.Method == HttpMethod.Get)
-            return Json(200, Routes.Values.Select(Answer).Concat(Foreign.Select(f => (object)new { host = f, @protected = false, state = "active", since = DateTimeOffset.UtcNow, certificate = new { state = "valid", notAfter = DateTimeOffset.UtcNow.AddDays(60) } })).ToArray());
+            // the real proxy app (0.2 and later) answers the list as {"items": [...]}
+            return Json(200, new { items = Routes.Values.Select(Answer).Concat(Foreign.Select(f => (object)new { host = f, @protected = false, state = "active", since = DateTimeOffset.UtcNow, certificate = new { state = "valid", notAfter = DateTimeOffset.UtcNow.AddDays(60) } })).ToArray() });
         if (!rest.StartsWith("/routes/")) return Status(404);
         var host = rest["/routes/".Length..];
         Routes.TryGetValue(host, out var held);
