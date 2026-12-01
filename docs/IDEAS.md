@@ -7,3 +7,4 @@
 - More templates beyond the six of 1.1, more themes.
 - A site's folder in the hub's Files app (needs a path on the host).
 - Versions of files, rollback.
+- **Connect with one click** (owner's wish, 2026-12-01; proposed to base as a shared part): instead of copying the proxy app's key by hand, pages sends the browser to the proxy app's connect page, the owner presses Allow, and the key travels server to server (a short-lived code exchanged for the key). pages switches to it when base has it.
