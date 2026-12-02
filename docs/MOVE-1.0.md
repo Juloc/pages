@@ -1,6 +1,6 @@
 # Moving pages to base 1.0 (plan)
 
-Status: **planned 2026-12-01, nothing built.** Building starts only after the app `finance` has finished its own move (one app at a time) and with the owner's go. Planned on Opus; every slice is built by a Sonnet agent (C-20) from the brief below, then reviewed, run and looked at before it is merged into `dev`. This page is a work note: it goes away when the move is done.
+Status: **planned 2026-12-01, updated 2026-12-02 for base 1.1.0, nothing built.** The target is **base v1.1.0** (not 1.0.1). Building starts only after the app `finance` has finished its own move (one app at a time) and with the owner's go. Planned on Opus; every slice is built by a Sonnet agent (C-20) from the brief below, then reviewed, run and looked at before it is merged into `dev`. This page is a work note: it goes away when the move is done.
 
 ## What changes and what does not
 
@@ -47,3 +47,10 @@ A trial run of `scripts/migrate-1.0.sh` on a throw-away copy (2026-12-01) worked
 ## Open for the owner
 
 - The order of versions: release 0.2.0 (the automatic route, still on base 0.3.4) first and test it against the real caddy, then move; or move first and release both together as 1.0.
+
+## Changes for base 1.1.0 (2026-12-02)
+
+- **Folder upload:** no stopgap any more; `FileDrop { Folder = true }` and `UploadPaths.Read(files, field, limits)` (base 1.0.2) do the path checks; pages still runs each path through `SitePaths` and the site limits, and keeps the tests with `../x` and `/etc/x`.
+- **Connect without pasting keys:** pages is the first asking app for the proxy app. The proxy settings card goes; the administrator uses the base's `/settings/connect` ("another app", the proxy app's address, the routes scope), and pages reads the key with `AppConnections.GetAsync(origin)` instead of its own `pages.proxy.key`. Until the proxy app offers the granting half, pages keeps reading the key pasted today (migration: if `app_connections` has the proxy app, it wins; else the old setting). The address the client calls stays the internal one (`http://caddy-app:8080/api/apps/v1`); the connect page needs the proxy app's public origin, and the exchange goes to it (base's note "not built: an inner address for the exchange" applies if the server cannot reach that origin from inside).
+- **Layout:** layers with one folder per topic (`Data/Sites`, `Service/Sites`, `Pages/Sites`, `Service/Proxy` …); `Integrations/Proxy` for `HttpProxyClient`; `Workers/` for `RouteJob`; the sites port's own pipeline stays in `Serving/` (an own top folder: `check-app.sh` warns until base 1.2; decision to make with the base chief before 1.2, or move it under `Integrations/`/a declared part).
+- **The look (Lavender crisp, the pill):** pages' own CSS is small; check nothing sits at the bottom where the pill is; the "Neue Seite" action becomes the pill's "+".
