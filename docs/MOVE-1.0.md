@@ -1,6 +1,6 @@
 # Moving pages to base 1.0 (plan)
 
-Status: **planned 2026-12-01, updated 2026-12-02 for base 1.1.0, nothing built.** The target is **base v1.1.0** (not 1.0.1). Building starts only after the app `finance` has finished its own move (one app at a time) and with the owner's go. Planned on Opus; every slice is built by a Sonnet agent (C-20) from the brief below, then reviewed, run and looked at before it is merged into `dev`. This page is a work note: it goes away when the move is done.
+Status: **planned 2026-12-01, updated 2026-12-02 for base 1.1.0, nothing built.** The target is **base v1.1.1** (not 1.0.x, and not 1.1.0, which broke the pages for administrators). Building starts only after the app `finance` has finished its own move (one app at a time) and with the owner's go. Planned on Opus; every slice is built by a Sonnet agent (C-20) from the brief below, then reviewed, run and looked at before it is merged into `dev`. This page is a work note: it goes away when the move is done.
 
 ## What changes and what does not
 
