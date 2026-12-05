@@ -26,8 +26,9 @@ public interface ISiteDirectory
 /// The directory in the database (the sites port's own pool), with a short memory so a busy site does not ask the database for every request.
 /// Whoever changes a site calls <see cref="Invalidate"/>; an answer that was being looked up while that happened is not kept (the version).
 /// </summary>
-public sealed class SiteDirectory(SitesDb sitesDb, SettingsStore settings) : ISiteDirectory
+public sealed class SiteDirectory(SitesDb sitesDb, SettingsStore settings, TimeProvider? timeProvider = null) : ISiteDirectory
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;          // CODE-05
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(5);
     public const int MaxCached = 1000;
 
@@ -41,11 +42,11 @@ public sealed class SiteDirectory(SitesDb sitesDb, SettingsStore settings) : ISi
 
     private async Task<Config> ConfigAsync(CancellationToken ct)
     {
-        if (_config is { } c && c.Until > DateTimeOffset.UtcNow) return c;
+        if (_config is { } c && c.Until > clock.GetUtcNow()) return c;
         var version = _version;
         var all = await settings.GetInstanceAsync(ct);
         string? Get(string key) => all.TryGetValue(key, out var json) && JsonSerializer.Deserialize<string>(json) is { Length: > 0 } v ? HostNames.Normalize(v) : null;
-        var fresh = new Config(DateTimeOffset.UtcNow + Ttl, Get(SitesSettings.Domain), Get(SitesSettings.PreviewHost));
+        var fresh = new Config(clock.GetUtcNow() + Ttl, Get(SitesSettings.Domain), Get(SitesSettings.PreviewHost));
         if (version == _version) _config = fresh;
         return fresh;
     }
@@ -58,14 +59,14 @@ public sealed class SiteDirectory(SitesDb sitesDb, SettingsStore settings) : ISi
         // a host that can never be a site is not looked up and not remembered
         var name = host.Length <= 253 && host != config.Preview ? NameOf(host, config.Domain) : null;
         if (name is null) return null;
-        if (_sites.TryGetValue(host, out var hit) && hit.Until > DateTimeOffset.UtcNow) return hit.Site;
+        if (_sites.TryGetValue(host, out var hit) && hit.Until > clock.GetUtcNow()) return hit.Site;
         var version = _version;
         var site = await sitesDb.Data.FirstAsync(
             "select id, name, external, fallback_index from sites where name = $1 and state = 'published'", r => new ServedSite(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetBoolean(3)), ct, name);
         if (version == _version)
         {
             if (_sites.Count >= MaxCached) _sites.Clear();            // hostile host names cannot fill the memory
-            _sites[host] = (DateTimeOffset.UtcNow + Ttl, site);
+            _sites[host] = (clock.GetUtcNow() + Ttl, site);
         }
         return site;
     }

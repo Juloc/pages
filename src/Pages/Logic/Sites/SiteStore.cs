@@ -5,14 +5,16 @@ using Pages.Proxy;
 
 namespace Pages.Sites;
 
-public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 /// <summary>The sites of a person. Every statement names the owner (DATA-03).</summary>
 public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Serving.SiteDirectory directory, SiteFileStore files, ProxySettingsStore proxy, RouteStore routes, RouteSignal signal)
 {
     private const string Columns = "id, name, state, external, fallback_index, route_state, route_note, bytes, files, created_at, updated_at";
 
-    private static Site Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4), r.GetString(5), r.TextOrNull(6), r.GetInt64(7), r.GetInt32(8), r.Time(9), r.Time(10));
+    public static Site Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4), r.GetString(5), r.TextOrNull(6), r.GetInt64(7), r.GetInt32(8), r.Time(9), r.Time(10));
+
+    public const string ListSql = $"select {Columns} from sites where user_id = $1 order by name";
+    public const string FindSql = $"select {Columns} from sites where user_id = $1 and id = $2";
 
     public Task<List<Site>> ListAsync(Guid userId, CancellationToken ct = default) =>
         db.QueryAsync($"select {Columns} from sites where user_id = $1 order by name", Read, ct, userId);

@@ -10,8 +10,9 @@ namespace Pages.Proxy;
 /// The calls of the proxy app over HTTP. Ten seconds for each call, no redirects (the key is only ever sent to the address that was saved), an answer is read up to
 /// 64 KB. The key goes into one header and nowhere else: not into a log line, not into an exception text, not into an answer.
 /// </summary>
-public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, ILogger<HttpProxyClient> log) : IProxyClient
+public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, ILogger<HttpProxyClient> log, TimeProvider? timeProvider = null) : IProxyClient
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;          // CODE-05: the time comes from a TimeProvider
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     public const int MaxBody = 64 * 1024;
     private static readonly TimeSpan DefaultRetry = TimeSpan.FromSeconds(60);
@@ -130,9 +131,9 @@ public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, 
         catch (JsonException) { return null; }
     }
 
-    private static TimeSpan RetryAfter(HttpResponseMessage res) =>
+    private TimeSpan RetryAfter(HttpResponseMessage res) =>
         res.Headers.RetryAfter?.Delta is { } d && d > TimeSpan.Zero ? d
-        : res.Headers.RetryAfter?.Date is { } at && at - DateTimeOffset.UtcNow is var left && left > TimeSpan.Zero ? left : DefaultRetry;
+        : res.Headers.RetryAfter?.Date is { } at && at - clock.GetUtcNow() is var left && left > TimeSpan.Zero ? left : DefaultRetry;
 
     internal static ProxyRoute? ParseRoute(JsonElement? json)
     {

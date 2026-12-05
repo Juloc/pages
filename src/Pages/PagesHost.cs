@@ -35,7 +35,7 @@ public static class PagesHost
         Start = "/",
         Embeddable = true,                                // the connected hub may frame the app (the base writes the frame-ancestors itself)
         Roles = [new AppRole(Roles.Admin, new Localized("Administrator", "Administration"))],
-        Settings = [SettingRule.TextList(SiteEndpoints.RefusedSetting, SettingScope.Instance, maxItems: 100, maxLength: 40), .. SitesSettings.Rules],
+        Settings = [SettingRule.TextList(SiteSettingKeys.RefusedNames, SettingScope.Instance, maxItems: 100, maxLength: 40), .. SitesSettings.Rules],
     };
 
     /// <summary>Makes the app. <paramref name="configure"/> lets a test change the host (the test server).</summary>
@@ -48,18 +48,18 @@ public static class PagesHost
         builder.AddBase(Options);
         // The files of the sites live in the app's data volume (next to the key file), so they are part of its backup.
         builder.Services.AddSingleton(new SiteFolders(Path.Combine(builder.Configuration["BASE_DATA"] ?? "data", "sites")));
-        // the client of the proxy app: settings, the HTTP client, the stand-in-able interface, and the one background job
+        // the client of the proxy app: settings, the HTTP client (TryAdd: a test registers its stand-in first), and the one background job
         builder.Services.AddSingleton<ProxySettingsStore>();
         builder.Services.AddSingleton<IProxyConfigSource>(sp => sp.GetRequiredService<ProxySettingsStore>());
         builder.Services.AddSingleton<RouteStore>();
         builder.Services.AddSingleton<IRouteStore>(sp => sp.GetRequiredService<RouteStore>());
         builder.Services.AddSingleton<ProxyStatus>();
         builder.Services.AddSingleton<RouteSignal>();
-        builder.Services.AddSingleton<IProxyClient>(sp => new HttpProxyClient(
-            new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = Timeout.InfiniteTimeSpan },
-            sp.GetRequiredService<IProxyConfigSource>(), sp.GetRequiredService<ILogger<HttpProxyClient>>()));
+        builder.Services.AddProxyClient();
         builder.Services.AddSingleton<RouteEngine>();
         builder.Services.AddHostedService<RouteJob>();
+        builder.Services.AddSingleton<PagesSettingsStore>();
+        builder.Services.AddSingleton<RouteViews>();
         builder.Services.AddSingleton<SiteStore>();
         builder.Services.AddSingleton<SiteFileStore>();
         builder.Services.AddSingleton(sp => SitesDb.Create(sp.GetRequiredService<IConfiguration>()["BASE_DB"] ?? throw new InvalidOperationException("BASE_DB is missing."), sp.GetRequiredService<IConfiguration>()["BASE_DB_PASSWORD_FILE"]));

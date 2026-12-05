@@ -1,0 +1,36 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Service;
+using Pages.Proxy;
+using Pages.Serving;
+using Pages.Sites;
+
+namespace Pages.Settings;
+
+/// <summary>Checks and saves the three settings and writes them to the audit (the base's own settings route would take them silently). The served sites forget what they knew.</summary>
+[NoTool("a page's own service; settings are the owner's")]
+public sealed class UpdatePagesSettings(PagesSettingsStore store, SiteDirectory directory, AuditStore audit) : Service<PagesSettings, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SettingsWrite);
+
+    private static string Clean(string? v) => (v ?? "").Trim().ToLowerInvariant();
+
+    protected override Error? Validate(PagesSettings input)
+    {
+        var v = new Validator();
+        if (Clean(input.Domain) is { Length: > 0 } d && !SitesSettings.IsHost(d)) v.Fail("domain", Validator.NotValid);
+        if (Clean(input.PreviewHost) is { Length: > 0 } p && !SitesSettings.IsHost(p)) v.Fail("previewHost", Validator.NotValid);
+        if (Clean(input.SitesTarget) is { Length: > 0 } t && !SitesSettings.IsHost(t)) v.Fail("sitesTarget", Validator.NotValid);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<None>> Run(Call<PagesSettings> c)
+    {
+        var (domain, preview, target) = (Clean(c.In.Domain), Clean(c.In.PreviewHost), Clean(c.In.SitesTarget));
+        await store.SaveAsync(domain, preview, target, c.Ct);
+        c.Wrote();
+        directory.Invalidate();
+        await audit.AddAsync(c.Caller.Name, "pages.settings", c.Client.Address, $"domain={domain}; preview={preview}; target={target}", c.Ct);
+        return new None();
+    }
+}

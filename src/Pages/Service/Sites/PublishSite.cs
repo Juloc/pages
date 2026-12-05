@@ -1,0 +1,37 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Service;
+using Pages.Proxy;
+using Pages.Serving;
+
+namespace Pages.Sites;
+
+/// <summary>Publishes a site: it is served at once, and (with the proxy client on) its route is asked for.</summary>
+[NoTool("a page's own service; the tool door for sites is not built")]
+public sealed class PublishSite(SiteStore store, AuditStore audit) : Service<Guid, Site>
+{
+    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);
+
+    protected override async ValueTask<Result<Site>> Run(Call<Guid> c)
+    {
+        if (await store.SetStateAsync(c.UserId, c.In, true, c.Ct) is not { } site) return Error.NotFound();
+        c.Wrote();
+        await audit.AddAsync(c.Caller.Name, "site.publish", c.Client.Address, site.Name, c.Ct);
+        return site;
+    }
+}
+
+/// <summary>Takes a site back to a draft: at once, it answers 404 again.</summary>
+[NoTool("a page's own service; the tool door for sites is not built")]
+public sealed class UnpublishSite(SiteStore store, AuditStore audit) : Service<Guid, Site>
+{
+    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);
+
+    protected override async ValueTask<Result<Site>> Run(Call<Guid> c)
+    {
+        if (await store.SetStateAsync(c.UserId, c.In, false, c.Ct) is not { } site) return Error.NotFound();
+        c.Wrote();
+        await audit.AddAsync(c.Caller.Name, "site.unpublish", c.Client.Address, site.Name, c.Ct);
+        return site;
+    }
+}
