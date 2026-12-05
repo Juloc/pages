@@ -49,8 +49,13 @@ public static class PagesHost
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder(args);
-        // The two ports are bound here, in code, not by an environment variable: the app only on 8080, the sites only on 8081 (anything else is answered 404).
-        builder.WebHost.ConfigureKestrel(o => { o.ListenAnyIP(SiteServer.AppPort); o.ListenAnyIP(SiteServer.Port); });
+        // The two ports are bound here, in code: the app on 8080, the sites on 8081 (anything else is answered 404). Only a tool that sets ASPNETCORE_URLS (the walkthrough, dotnet run) gets ports of its own, on the loopback (ListenPorts).
+        var ports = ListenPorts.From(builder.Configuration);
+        builder.WebHost.ConfigureKestrel(o =>
+        {
+            if (ports.Loopback) { o.Listen(System.Net.IPAddress.Loopback, ports.App); o.Listen(System.Net.IPAddress.Loopback, ports.Sites); }
+            else { o.ListenAnyIP(ports.App); o.ListenAnyIP(ports.Sites); }
+        });
         configure?.Invoke(builder);
         builder.AddBase(Options);
         // The files of the sites live in the app's data volume (next to the key file), so they are part of its backup.
@@ -80,8 +85,8 @@ public static class PagesHost
         var app = builder.Build();
         // The split by port comes first, before any middleware of the base: what arrives on the sites port never meets the app's pipeline, whatever its
         // Host header or path says. Only the app port is the app; a port that is neither is answered 404 (the split never fails open).
-        app.MapWhen(ctx => SiteServer.BranchOf(ctx) == SiteServer.Branch.Sites, sites => sites.Run(app.Services.GetRequiredService<SiteServer>().HandleAsync));
-        app.MapWhen(ctx => SiteServer.BranchOf(ctx) == SiteServer.Branch.Nothing, other => other.Run(ctx => { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return Task.CompletedTask; }));
+        app.MapWhen(ctx => SiteServer.BranchOf(ctx, ports.App, ports.Sites) == SiteServer.Branch.Sites, sites => sites.Run(app.Services.GetRequiredService<SiteServer>().HandleAsync));
+        app.MapWhen(ctx => SiteServer.BranchOf(ctx, ports.App, ports.Sites) == SiteServer.Branch.Nothing, other => other.Run(ctx => { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return Task.CompletedTask; }));
         // The app's own port refuses (421) the host of the preview and the host of a site: those names belong to the sites port, never to the app.
         app.Use(async (ctx, next) =>
         {
