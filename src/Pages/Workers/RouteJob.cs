@@ -1,10 +1,14 @@
+using Base.Web;
+using Pages.Sites;
+
 namespace Pages.Proxy;
 
 /// <summary>The one background job: steps the engine and sleeps for as long as it says, or until somebody wakes it (publish, take back, rename, delete, settings).</summary>
-public sealed class RouteJob(RouteEngine engine, RouteSignal signal, ILogger<RouteJob> log) : BackgroundService
+public sealed class RouteJob(RouteEngine engine, RouteSignal signal, RouteStore routes, LiveHub live, ILogger<RouteJob> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
+        var seen = routes.Changes;
         while (!stop.IsCancellationRequested)
         {
             TimeSpan delay;
@@ -16,6 +20,8 @@ public sealed class RouteJob(RouteEngine engine, RouteSignal signal, ILogger<Rou
                 log.LogError("The route job failed ({Kind})", e.GetType().Name);
                 delay = TimeSpan.FromSeconds(30);
             }
+            // a state of a route changed: the open pages of the sites ask their region again (without script they show the state of their load and "Check now")
+            if (routes.Changes != seen) { seen = routes.Changes; live.PublishRegion(RouteLive.Topic, RouteLive.Region); }
             if (delay <= TimeSpan.Zero) { await Task.Yield(); continue; }
             try { await signal.WaitAsync(delay, stop); }
             catch (OperationCanceledException) { return; }

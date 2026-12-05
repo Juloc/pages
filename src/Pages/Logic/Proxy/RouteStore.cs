@@ -14,6 +14,13 @@ public sealed record SiteRef(Guid Id, string Name);
 /// <summary>The route columns of the sites in the database. Every statement that changes a site's route names the site; the reconciler's own statements never touch anything else.</summary>
 public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IRouteStore
 {
+    private long _changes;
+
+    /// <summary>How many times the route job wrote a state of a route (the job tells the live regions of the pages when this moved).</summary>
+    public long Changes => Interlocked.Read(ref _changes);
+
+    private async Task Mark(Task write) { await write; Interlocked.Increment(ref _changes); }
+
     public async Task<string?> DomainAsync(CancellationToken ct)
     {
         var all = await settings.GetInstanceAsync(ct);
@@ -47,17 +54,17 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
             r => new TrackedSite(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.Time(4)), ct);
 
     public Task SetAnswerAsync(Guid siteId, ProxyRoute route, DateTimeOffset now, CancellationToken ct) =>
-        db.ExecAsync("update sites set route_state = $2, route_note = $3, route_since = $4, route_checked_at = $5, route_cert_until = $6 where id = $1 and route_want = 'present'", ct,
-            siteId, KnownState(route.State), route.Reason, route.Since ?? now, now, route.Certificate is { State: "valid" } c ? c.NotAfter : null);
+        Mark(db.ExecAsync("update sites set route_state = $2, route_note = $3, route_since = $4, route_checked_at = $5, route_cert_until = $6 where id = $1 and route_want = 'present'", ct,
+            siteId, KnownState(route.State), route.Reason, route.Since ?? now, now, route.Certificate is { State: "valid" } c ? c.NotAfter : null));
 
     public Task SetRefusedAsync(Guid siteId, string reason, DateTimeOffset now, CancellationToken ct) =>
-        db.ExecAsync("update sites set route_state = 'refused', route_note = $2, route_since = $3, route_checked_at = $3, route_cert_until = null where id = $1 and route_want = 'present'", ct, siteId, reason, now);
+        Mark(db.ExecAsync("update sites set route_state = 'refused', route_note = $2, route_since = $3, route_checked_at = $3, route_cert_until = null where id = $1 and route_want = 'present'", ct, siteId, reason, now));
 
     public Task SetRemovingAsync(Guid siteId, DateTimeOffset now, CancellationToken ct) =>
-        db.ExecAsync("update sites set route_state = 'removing', route_note = null, route_checked_at = $2, route_cert_until = null where id = $1 and route_want = 'absent'", ct, siteId, now);
+        Mark(db.ExecAsync("update sites set route_state = 'removing', route_note = null, route_checked_at = $2, route_cert_until = null where id = $1 and route_want = 'absent'", ct, siteId, now));
 
     public Task FinishRemovalAsync(Guid siteId, CancellationToken ct) =>
-        db.ExecAsync("update sites set route_state = 'none', route_want = 'none', route_note = null, route_since = null, route_checked_at = null, route_cert_until = null where id = $1 and route_want <> 'present'", ct, siteId);
+        Mark(db.ExecAsync("update sites set route_state = 'none', route_want = 'none', route_note = null, route_since = null, route_checked_at = null, route_cert_until = null where id = $1 and route_want <> 'present'", ct, siteId));
 
     public Task RemovalDoneAsync(string host, CancellationToken ct) => db.ExecAsync("delete from route_removals where host = $1", ct, host);
     public Task RemovalLaterAsync(string host, DateTimeOffset at, CancellationToken ct) => db.ExecAsync("update route_removals set retry_after = $2 where host = $1", ct, host, at);

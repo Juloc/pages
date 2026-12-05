@@ -14,6 +14,8 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
     public static Site Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4), r.GetString(5), r.TextOrNull(6), r.GetInt64(7), r.GetInt32(8), r.Time(9), r.Time(10));
 
     public const string ListSql = $"select {Columns} from sites where user_id = $1 order by name";
+    /// <summary>One page of the list by name (keyset: the names after the cursor). $2 is null for the first page.</summary>
+    public const string PageSql = $"select {Columns} from sites where user_id = $1 and ($2::text is null or name > $2) order by name limit $3";
     public const string FindSql = $"select {Columns} from sites where user_id = $1 and id = $2";
 
     public Task<List<Site>> ListAsync(Guid userId, CancellationToken ct = default) =>

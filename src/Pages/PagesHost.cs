@@ -1,6 +1,8 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
+using Base.Service;
+using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Pages.Proxy;
@@ -33,6 +35,11 @@ public static class PagesHost
         Icon = "globe",
         AccentHue = 215,                                  // the same number as --accent-hue in Assets/app.css
         Start = "/",
+        Places =
+        [
+            new("/", "nav.sites", "globe", Perm.SitesRead),
+            new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+        ],
         Embeddable = true,                                // the connected hub may frame the app (the base writes the frame-ancestors itself)
         Roles = [new AppRole(Roles.Admin, new Localized("Administrator", "Administration"))],
         Settings = [SettingRule.TextList(SiteSettingKeys.RefusedNames, SettingScope.Instance, maxItems: 100, maxLength: 40), .. SitesSettings.Rules],
@@ -89,6 +96,9 @@ public static class PagesHost
         app.UseRouting();
         app.UseBase();
         app.MapBase();
+        // the route state of the site page follows this stream (a LiveRegion); it carries only "ask the region again", never data
+        app.MapLiveStream(RouteLive.Stream, Perm.SitesRead, _ => RouteLive.Topic);
+        SiteDownload.Map(app);
         return app;
     }
 
