@@ -1,0 +1,33 @@
+namespace Pages.Sites;
+
+/// <summary>What the services of the sites take and give (the shapes of the old JSON API, as they were).</summary>
+public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+/// <summary>The list of sites: the cursor of the previous page (null for the first) and how many rows.</summary>
+public sealed record SitesQuery(string? After, int Limit);
+public sealed record SiteRequest(string? Name, bool? External, bool? FallbackIndex = null);
+public sealed record SiteUpdate(Guid Id, string? Name, bool? External, bool? FallbackIndex = null);
+public sealed record PreviewLink(string Url);
+public sealed record PreviewAsk(Guid Id, string Scheme);
+public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
+public sealed record MoveRequest(Guid Id, string? From, string? To);
+public sealed record SitePath(Guid Id, string? Path);
+public sealed record SiteFileWrite(Guid Id, string? Path, Stream Body, long? Length);
+public sealed record SiteText(string Path, string Text);
+public sealed record SiteFileOpen(string FullPath, SiteFile File);
+
+/// <summary>
+/// The route of a site: its state, its host name (null while no domain is set), the sites port the host has to point to, and whether a preview host is set.
+/// SitesTarget: where the route has to point (the setting), or null; then the page names the container port <c>SitesPort</c>.
+/// Automatic: the proxy client is configured and on (otherwise the route is made by hand). Want, Reason (a code of the proxy), Since, CheckedAt, CertificateUntil: what the
+/// proxy last said. Trouble: <c>key</c>, <c>busy</c> or <c>unreachable</c> while the client has trouble, with BusyUntil and LastGood; PollStopped: nobody is looking actively any more.
+/// </summary>
+public sealed record RouteInfo(string State, string? Host, int SitesPort, bool PreviewAvailable, string? SitesTarget = null,
+    bool Automatic = false, string? Want = null, string? Reason = null, DateTimeOffset? Since = null, DateTimeOffset? CheckedAt = null, DateTimeOffset? CertificateUntil = null,
+    string? Trouble = null, DateTimeOffset? BusyUntil = null, DateTimeOffset? LastGood = null, bool PollStopped = false);
+
+/// <summary>The names of the settings the sites share.</summary>
+public static class SiteSettingKeys
+{
+    /// <summary>The names refused besides the defaults: the setting <c>pages.refusedNames</c>.</summary>
+    public const string RefusedNames = "pages.refusedNames";
+}
