@@ -28,9 +28,6 @@ public partial class PageBudgetTests
             .Select(t => t.GetCustomAttribute<PageAttribute>())
             .Where(a => a is not null && !a.Route.Contains('{') && !a.IsPublic)
             .Select(a => a!.Route).Distinct().Order().ToList();
-        // P1: the app has no page yet (the screens arrive in P2); until then there is nothing to ask. P2 removes this line.
-        if (routes.Count == 0) return;
-
         await using var kit = await AppKit.StartAsync();
         var admin = await kit.AddPersonAsync("Test Admin", "admin");
         await kit.SeedAsync("budget-seed.sql", admin.Id);

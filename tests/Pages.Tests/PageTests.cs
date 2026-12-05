@@ -1,0 +1,244 @@
+using System.Net;
+using System.Text;
+using Base.Service;
+using Base.Ui;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Base.Web;
+using Pages.Proxy;
+using Pages.Settings;
+using Pages.Sites;
+
+namespace Pages.Tests;
+
+/// <summary>The pages of the app asked through the whole pipeline as a signed-in administrator (a session cookie and the header of a script in place of the form token, as a test of a post may): they work without script, the upload checks every path, the download is never a page, the delete asks for a proof, and the route job tells the live region.</summary>
+public sealed partial class PipelineTests
+{
+    private string SessionCookie => Cookies.SessionName(new AppId(PagesHost.AppIdValue), https: false) + "=" + _token;
+
+    private async Task<HttpResponseMessage> Page(string url, string? partHeader = null)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Add("Cookie", SessionCookie);
+        req.Headers.Add("Accept-Language", "en");
+        if (partHeader is not null) req.Headers.Add("X-Base-Part", partHeader);
+        return await _kit.Client.SendAsync(req);
+    }
+
+    private async Task<HttpResponseMessage> Post(string url, HttpContent content)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
+        req.Headers.Add("Cookie", SessionCookie);
+        req.Headers.Add("Origin", "http://localhost");
+        req.Headers.Add("X-Base", "1");                       // the header of a script takes the place of the form token (SEC-04)
+        req.Headers.Add("Sec-Fetch-Site", "same-origin");
+        return await _kit.Client.SendAsync(req);
+    }
+
+    private Task<HttpResponseMessage> PostForm(string url, params (string, string)[] fields) =>
+        Post(url, new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))));
+
+    private async Task<HttpResponseMessage> Upload(Guid site, params (string Field, string Name, byte[] Bytes)[] files)
+    {
+        var form = new MultipartFormDataContent();
+        foreach (var (field, name, bytes) in files) form.Add(new ByteArrayContent(bytes), field, name);
+        return await Post($"/sites/{site:D}/upload", form);
+    }
+
+    private async Task<List<string>> PathsOf(Guid site) => Ok(await Run(Svc<ReadSiteFiles>(), site)).Select(f => f.Path).ToList();
+
+    [Fact]
+    public async Task The_list_the_site_and_the_settings_are_pages_that_work_without_script()
+    {
+        var made = await PostForm("/sites/new", ("name", "blog"));
+        Assert.Equal(HttpStatusCode.SeeOther, made.StatusCode);
+        var site = Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Items.Single();
+        Assert.Equal("/sites/" + site.Id.ToString("D"), made.Headers.Location!.OriginalString);
+
+        var list = await Text(await Page("/"));
+        Assert.Contains("blog", list);
+        Assert.Contains($"/sites/{site.Id:D}", list);
+        Assert.Contains("/sites/new", list);                         // the action of the page ("New site"), also the pill's "+" on a phone
+
+        var one = await Text(await Page($"/sites/{site.Id:D}"));
+        Assert.Contains($"action=\"/sites/{site.Id:D}\"", one);                            // the buttons are forms
+        Assert.Contains("value=\"publish\"", one);
+        Assert.Contains($"action=\"/sites/{site.Id:D}/upload\"", one);                      // the upload is a real form with real file inputs
+        Assert.Contains("enctype=\"multipart/form-data\"", one);
+        Assert.Contains("webkitdirectory", one);                                            // the folder choice
+        Assert.Contains("data-region=\"route\"", one);                                      // the live region, with its state of the load inside
+        Assert.Contains(RouteLive.Stream, one);
+        Assert.Contains("index.html", one);
+
+        var settings = await Text(await Page("/settings"));
+        Assert.Contains("name=\"domain\"", settings);
+        Assert.Contains("name=\"previewHost\"", settings);
+        Assert.Contains("name=\"url\"", settings);
+        Assert.DoesNotContain(FakeProxy.Key, settings);
+
+        // a name that is taken or refused is said at the form, and nothing is made
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm("/sites/new", ("name", "blog"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm("/sites/new", ("name", "admin"))).StatusCode);
+        Assert.Single(Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Items);
+
+        // publish and take back through the form of the page
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "publish"))).StatusCode);
+        Assert.Equal("published", Ok(await Run(Svc<ReadSite>(), site.Id)).State);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "unpublish"))).StatusCode);
+        Assert.Equal("draft", Ok(await Run(Svc<ReadSite>(), site.Id)).State);
+        // the switches
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "settings"), ("external", "1"))).StatusCode);
+        var changed = Ok(await Run(Svc<ReadSite>(), site.Id));
+        Assert.True(changed.External);
+        Assert.False(changed.FallbackIndex);
+    }
+
+    [Fact]
+    public async Task The_upload_checks_every_path_twice_drops_the_folder_name_and_keeps_the_limits()
+    {
+        var id = await MakeSite("up", "<p>x</p>");
+        var small = new byte[] { 1, 2, 3 };
+        // a way out is refused before anything is written, in a file name as in a folder
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("folder", "site/../x", small))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("folder", "/etc/x", small))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "..\\x", small))).StatusCode);
+        Assert.Equal(new[] { "index.html" }, (await PathsOf(id)).ToArray());
+        // a file, a folder (its own name is not part of the path) and a dot-file (left out)
+        var ok = await Upload(id, ("files", "a.txt", small), ("folder", "mysite/css/a.css", small), ("folder", "mysite/.git/config", small));
+        Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
+        Assert.Equal(new[] { "a.txt", "css/a.css", "index.html" }, (await PathsOf(id)).Order().ToArray());
+        // nothing chosen is said, not a silent success
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post($"/sites/{id:D}/upload", new MultipartFormDataContent { { new StringContent("x"), "other" } })).StatusCode);
+        // a file of 51 MB is refused by the limit of a file, 49 MB is taken
+        var big = await Upload(id, ("files", "big.bin", new byte[51 * 1024 * 1024]));
+        Assert.NotEqual(HttpStatusCode.SeeOther, big.StatusCode);
+        Assert.DoesNotContain("big.bin", await PathsOf(id));
+        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(id, ("files", "fine.bin", new byte[49 * 1024 * 1024]))).StatusCode);
+        Assert.Contains("fine.bin", await PathsOf(id));
+        // a body larger than the page takes (100 MB) is refused before it is read
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Upload(id, ("files", "huge.bin", new byte[101 * 1024 * 1024]))).StatusCode);
+        // the upload is a post only and needs the permission of a writer
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await Page($"/sites/{id:D}/upload")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_file_is_a_download_and_never_a_page_and_the_editor_keeps_line_breaks_as_LF()
+    {
+        var id = await MakeSite("dl", "<script>alert(1)</script>");
+        var got = await Page($"/sites/{id:D}/download?path=index.html");
+        Assert.Equal(HttpStatusCode.OK, got.StatusCode);
+        Assert.Equal("application/octet-stream", got.Content.Headers.ContentType!.MediaType);
+        Assert.StartsWith("attachment", got.Content.Headers.ContentDisposition!.ToString());
+        Assert.Equal("nosniff", got.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("<script>alert(1)</script>", await Text(got));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Page($"/sites/{id:D}/download?path=../x")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/download?path=nothing.html")).StatusCode);
+        // without a session the file is not given
+        var anonymous = await _kit.Client.GetAsync($"/sites/{id:D}/download?path=index.html");
+        Assert.NotEqual(HttpStatusCode.OK, anonymous.StatusCode);
+        Assert.DoesNotContain("alert(1)", await Text(anonymous));
+
+        // the editor: the text in a textarea, saved with LF (a browser sends CR LF)
+        var edit = await Text(await Page($"/sites/{id:D}/edit?path=index.html"));
+        Assert.Contains("<textarea", edit);
+        Assert.Contains("alert(1)", edit);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/edit?path=index.html", ("text", "<p>a</p>\r\n<p>b</p>"))).StatusCode);
+        var open = Ok(await Run(Svc<ReadSiteFile>(), new SitePath(id, "index.html")));
+        Assert.Equal("<p>a</p>\n<p>b</p>", await File.ReadAllTextAsync(open.FullPath));
+        // a picture is not edited as text
+        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Page($"/sites/{id:D}/edit?path=logo.png")).StatusCode);
+        // rename, move, new file, delete a file
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/move?path=logo.png", ("to", "img/logo.png"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm($"/sites/{id:D}/move?path=img/logo.png", ("to", "../x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/new-file", ("path", "css/site.css"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/delete-file?path=img/logo.png")).StatusCode);
+        Assert.Equal(new[] { "css/site.css", "index.html" }, (await PathsOf(id)).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task Deleting_a_site_asks_for_a_proof_first_and_the_site_stays()
+    {
+        var id = await MakeSite("keep", "<p>x</p>");
+        var asked = await PostForm($"/sites/{id:D}/delete");
+        Assert.Equal(HttpStatusCode.SeeOther, asked.StatusCode);
+        Assert.StartsWith("/confirm", asked.Headers.Location!.OriginalString);
+        Ok(await Run(Svc<ReadSite>(), id));
+        // the question page names the site
+        Assert.Contains("keep", await Text(await Page($"/sites/{id:D}/delete")));
+        // another person's site is not found
+        var (_, other) = await _kit.AddPersonAsync("other", "admin");
+        var req = new HttpRequestMessage(HttpMethod.Get, $"/sites/{id:D}");
+        req.Headers.Add("Cookie", Cookies.SessionName(new AppId(PagesHost.AppIdValue), https: false) + "=" + other);
+        Assert.Equal(HttpStatusCode.NotFound, (await _kit.Client.SendAsync(req)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_route_part_is_the_same_markup_and_the_route_job_tells_the_live_region_after_a_change()
+    {
+        await SetUpProxy();
+        var id = await MakeSite("live", "<p>x</p>");
+        await Publish(id);
+        var part = await Page($"/sites/{id:D}/route", partHeader: "1");
+        Assert.Equal(HttpStatusCode.OK, part.StatusCode);
+        var fragment = await Text(part);
+        Assert.Contains("class=\"route\"", fragment);
+        Assert.DoesNotContain("<html", fragment);
+        var whole = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains(fragment.Trim(), whole);                                             // the region's inside is exactly the part's answer
+
+        // the job writes a state of the route: the open pages are told (a region event on the topic of the stream)
+        using var listening = Svc<LiveHub>().Subscribe(RouteLive.Topic);
+        using var job = new RouteJob(Svc<RouteEngine>(), Svc<RouteSignal>(), Svc<RouteStore>(), Svc<LiveHub>(), NullLogger<RouteJob>.Instance);
+        await job.StartAsync(CancellationToken.None);
+        try
+        {
+            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var heard = await listening.Reader.ReadAsync(wait.Token);
+            Assert.Equal((LiveRegion.EventName, RouteLive.Region), (heard.Name, heard.Data));
+        }
+        finally { await job.StopAsync(CancellationToken.None); }
+    }
+
+    [Fact]
+    public async Task A_refused_route_shows_its_reason_and_the_button_to_ask_again_and_a_waiting_one_shows_check_now()
+    {
+        await SetUpProxy();
+        _proxy.Refuse["bad.example.com"] = "not_in_grant";
+        var bad = await MakeSite("bad", "<p>x</p>");
+        await Publish(bad);
+        await Pump();
+        var refused = await Text(await Page($"/sites/{bad:D}"));
+        Assert.Contains("grant does not list this domain", refused);                              // the reason, in words
+        Assert.Contains("value=\"ask\"", refused);                                                 // "Ask again" is a button that posts
+        Assert.DoesNotContain(FakeProxy.Key, refused);
+
+        var waiting = await MakeSite("wait", "<p>x</p>");
+        await Publish(waiting);
+        await Pump();
+        var page = await Text(await Page($"/sites/{waiting:D}"));
+        Assert.Contains("value=\"check\"", page);                                                  // "Check now" without script
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{waiting:D}", ("do", "check"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{bad:D}", ("do", "ask"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_settings_page_saves_the_sites_the_proxy_and_the_key_and_never_shows_the_key()
+    {
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm("/settings", ("do", "sites"), ("domain", "example.com"), ("previewHost", "preview.example.com"), ("sitesTarget", ""))).StatusCode);
+        Assert.Equal("example.com", Ok(await Run(Svc<ReadPagesSettings>(), default)).Domain);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm("/settings", ("do", "sites"), ("domain", "not a host"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm("/settings", ("do", "proxy"), ("url", FakeProxy.Address))).StatusCode);
+        // the key is a step-up of its own: the session of this test has no fresh proof, so the post leads to the confirm page and nothing is saved
+        var key = await PostForm("/settings", ("do", "key"), ("key", FakeProxy.Key));
+        Assert.StartsWith("/confirm", key.Headers.Location!.OriginalString);
+        Assert.False(Ok(await Run(Svc<ReadProxySettings>(), default)).KeySet);
+        Ok(await Run(Svc<ChangeProxyKey>(), new ProxyKeyRequest(FakeProxy.Key)));
+        var shown = await Text(await Page("/settings"));
+        Assert.DoesNotContain(FakeProxy.Key, shown);
+        Assert.Contains("Key set", shown);
+        // switched on, the test says how many routes are in use
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm("/settings", ("do", "proxy"), ("url", FakeProxy.Address), ("enabled", "1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm("/settings", ("do", "test"))).StatusCode);
+    }
+}

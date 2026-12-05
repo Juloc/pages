@@ -174,9 +174,9 @@ public sealed partial class PipelineTests : IAsyncLifetime
         Refused(big, "file_too_large");
         Assert.DoesNotContain(Ok(await Run(Svc<ReadSiteFiles>(), id)), f => f.Path == "big.bin");
         // everything needs a session and the permission of its kind
-        Refused(await Run(Svc<ReadSites>(), default, signedIn: false), "auth.none");
+        Refused(await Run(Svc<ReadSites>(), new SitesQuery(null, 30), signedIn: false), "auth.none");
         Refused(await Run(Svc<PublishSite>(), id, signedIn: false), "auth.none");
-        Refused(await Run(Svc<ReadSites>(), default, role: "nobody"), "forbidden");
+        Refused(await Run(Svc<ReadSites>(), new SitesQuery(null, 30), role: "nobody"), "forbidden");
         Refused(await Run(Svc<ReadPagesSettings>(), default, role: "nobody"), "forbidden");
         Refused(await Run(Svc<UpdatePagesSettings>(), new PagesSettings("example.com", "", ""), role: "nobody"), "forbidden");
         // another person's site is not found (DATA-03): the owner scope holds in every statement
