@@ -1,0 +1,2 @@
+/* The styles of the editor only: a tall field with a fixed-width font, that scrolls sideways instead of breaking the lines of a file. */
+#editor-form .textarea { min-height: 60vh; font-family: var(--font-mono); font-size: var(--text-s); white-space: pre; overflow-wrap: normal; overflow: auto; }
