@@ -1,6 +1,6 @@
 # pages: working rules
 
-An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **0.3.4** (the copy in `base/`).
+An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **1.4.0** (the copy in `base/`).
 
 ## Project rules (this app)
 

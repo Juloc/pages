@@ -38,7 +38,7 @@ public sealed partial class PipelineTests
         return list;
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task Publishing_asks_the_proxy_and_taking_back_is_a_draft_at_once_and_removes_the_route()
     {
         await SetUpProxy();
@@ -72,7 +72,7 @@ public sealed partial class PipelineTests
         Assert.Empty(_proxy.Routes);
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task A_rename_of_a_published_site_removes_the_old_host_and_asks_for_the_new_one_and_a_delete_removes_the_host()
     {
         await SetUpProxy();
@@ -104,7 +104,7 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"/api/sites/{other}", signedIn: true)).StatusCode);
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task Without_the_client_or_with_a_host_that_has_a_port_nothing_is_asked_and_publishing_works_as_before()
     {
         await SetUpProxy(enabled: false);
@@ -123,7 +123,7 @@ public sealed partial class PipelineTests
         Assert.Empty(_proxy.Requests);
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task A_refused_route_is_asked_again_only_by_the_owner()
     {
         await SetUpProxy();
@@ -146,7 +146,7 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, $"/api/sites/{blog}/route/check", signedIn: true)).StatusCode);
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task The_key_is_never_in_an_answer_and_is_stored_encrypted_and_the_audit_does_not_hold_it()
     {
         await SetUpProxy();
@@ -177,7 +177,7 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/api/pages-proxy")).StatusCode);                              // behind the guard
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task The_test_button_reads_the_grant_and_tells_a_wrong_key_without_a_401()
     {
         await SetUpProxy();

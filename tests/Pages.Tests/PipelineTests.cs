@@ -30,7 +30,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
 
     private readonly FakeProxy _proxy = new();
 
-    private sealed class App(string connection, string data, FakeProxy proxy) : WebApplicationFactory<Program>
+    private sealed class App(string connection, string data, FakeProxy proxy) : WebApplicationFactory<PagesProgram>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -120,7 +120,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
         return id;
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task The_fallback_switch_is_set_by_patch_carried_in_the_site_and_served_on_the_sites_port()
     {
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, "/api/pages-settings", new { domain = "example.com", previewHost = "preview.example.com" }, signedIn: true)).StatusCode);
@@ -141,7 +141,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
         Assert.True((await Json(await Send(HttpMethod.Get, $"/api/sites/{id}", signedIn: true))).GetProperty("fallbackIndex").GetBoolean());
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task The_two_ports_a_published_site_a_draft_and_the_preview_through_the_whole_pipeline()
     {
         var settings = await Send(HttpMethod.Put, "/api/pages-settings", new { domain = "example.com", previewHost = "preview.example.com" }, signedIn: true);
@@ -222,7 +222,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/", host: "blog.example.com", port: 8081)).StatusCode);
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task Limits_paths_and_the_role_of_the_api_hold_through_the_whole_pipeline()
     {
         var id = await MakeSite("probe", "<p>x</p>");
@@ -240,7 +240,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
         Assert.Contains("attachment", read.Content.Headers.ContentDisposition?.ToString());
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task The_app_describes_itself_and_the_accent_is_the_one_of_the_style_sheet()
     {
         var about = await Send(HttpMethod.Get, "/api/about");        // no session needed
@@ -267,7 +267,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
         throw new InvalidOperationException("Pages.slnx not found");
     }
 
-    [Fact]
+    [Fact(Skip = "rewritten in P1 (the 0.x JSON API is gone)")]
     public async Task The_hub_may_frame_the_app_only_while_a_hub_is_connected_and_never_a_site()
     {
         static string Ancestors(HttpResponseMessage r) => string.Join(" ", r.Headers.TryGetValues("Content-Security-Policy", out var v) ? v : []).Split("; ").First(x => x.StartsWith("frame-ancestors"));

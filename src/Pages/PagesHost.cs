@@ -1,0 +1,112 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Web;
+using Base.Web.Settings;
+using Pages.Proxy;
+using Pages.Serving;
+using Pages.Sites;
+
+namespace Pages;
+
+/// <summary>
+/// The app's own part of an app on base 1.x: its definition (id, name, roles with their permissions, migrations, settings) and the four calls of the base. Besides
+/// the app's own port the app has the sites port: a second listener branched by the local port BEFORE <c>UseBase</c> (docs/DECISIONS.md, agreed with the base chief).
+/// </summary>
+public static class PagesHost
+{
+    public const string AppIdValue = "pages";
+
+    /// <summary>The permissions of the app (SEC-03). The role "admin" holds every permission and names none; the names are here for the pages and services of P1 and P2.</summary>
+    public static class Perm
+    {
+        public const string SitesRead = "sites.read", SitesWrite = "sites.write", SettingsWrite = "settings.write";
+    }
+
+    /// <summary>The set name "app" is the one the applied scripts were checksummed under: it never changes (DATA-02).</summary>
+    public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(PagesHost).Assembly, "app");
+
+    public static BaseAppOptions Options => new(AppIdValue, "Pages", typeof(PagesHost).Assembly)
+    {
+        Migrations = [Migrations],
+        Description = new Localized("Small static websites: a name and a folder of files.", "Kleine statische Websites: ein Name und ein Ordner mit Dateien."),
+        Icon = "globe",
+        AccentHue = 215,                                  // the same number as --accent-hue in Assets/app.css
+        Start = "/",
+        Embeddable = true,                                // the connected hub may frame the app (the base writes the frame-ancestors itself)
+        Roles = [new AppRole(Roles.Admin, new Localized("Administrator", "Administration"))],
+        Settings = [SettingRule.TextList(SiteEndpoints.RefusedSetting, SettingScope.Instance, maxItems: 100, maxLength: 40), .. SitesSettings.Rules],
+    };
+
+    /// <summary>Makes the app. <paramref name="configure"/> lets a test change the host (the test server).</summary>
+    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
+    {
+        var builder = WebApplication.CreateSlimBuilder(args);
+        // The two ports are bound here, in code, not by an environment variable: the app only on 8080, the sites only on 8081 (anything else is answered 404).
+        builder.WebHost.ConfigureKestrel(o => { o.ListenAnyIP(SiteServer.AppPort); o.ListenAnyIP(SiteServer.Port); });
+        configure?.Invoke(builder);
+        builder.AddBase(Options);
+        // The files of the sites live in the app's data volume (next to the key file), so they are part of its backup.
+        builder.Services.AddSingleton(new SiteFolders(Path.Combine(builder.Configuration["BASE_DATA"] ?? "data", "sites")));
+        // the client of the proxy app: settings, the HTTP client, the stand-in-able interface, and the one background job
+        builder.Services.AddSingleton<ProxySettingsStore>();
+        builder.Services.AddSingleton<IProxyConfigSource>(sp => sp.GetRequiredService<ProxySettingsStore>());
+        builder.Services.AddSingleton<RouteStore>();
+        builder.Services.AddSingleton<IRouteStore>(sp => sp.GetRequiredService<RouteStore>());
+        builder.Services.AddSingleton<ProxyStatus>();
+        builder.Services.AddSingleton<RouteSignal>();
+        builder.Services.AddSingleton<IProxyClient>(sp => new HttpProxyClient(
+            new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = Timeout.InfiniteTimeSpan },
+            sp.GetRequiredService<IProxyConfigSource>(), sp.GetRequiredService<ILogger<HttpProxyClient>>()));
+        builder.Services.AddSingleton<RouteEngine>();
+        builder.Services.AddHostedService<RouteJob>();
+        builder.Services.AddSingleton<SiteStore>();
+        builder.Services.AddSingleton<SiteFileStore>();
+        builder.Services.AddSingleton(sp => SitesDb.Create(sp.GetRequiredService<IConfiguration>()["BASE_DB"] ?? throw new InvalidOperationException("BASE_DB is missing."), sp.GetRequiredService<IConfiguration>()["BASE_DB_PASSWORD_FILE"]));
+        builder.Services.AddSingleton<SitesLimiter>();
+        builder.Services.AddSingleton<SiteDirectory>();
+        builder.Services.AddSingleton<ISiteDirectory>(sp => sp.GetRequiredService<SiteDirectory>());
+        builder.Services.AddSingleton<IPreviewStore>(sp => new PreviewStore(sp.GetRequiredService<SitesDb>(), TimeProvider.System));
+        builder.Services.AddSingleton<Previews>();
+        builder.Services.AddSingleton(sp => new SiteServer(sp.GetRequiredService<ISiteDirectory>(), sp.GetRequiredService<SiteFolders>(), sp.GetRequiredService<Previews>(), sp.GetRequiredService<ILogger<SiteServer>>(), sp.GetRequiredService<SitesLimiter>()));
+
+        var app = builder.Build();
+        // The split by port comes first, before any middleware of the base: what arrives on the sites port never meets the app's pipeline, whatever its
+        // Host header or path says. Only the app port is the app; a port that is neither is answered 404 (the split never fails open).
+        app.MapWhen(ctx => SiteServer.BranchOf(ctx) == SiteServer.Branch.Sites, sites => sites.Run(app.Services.GetRequiredService<SiteServer>().HandleAsync));
+        app.MapWhen(ctx => SiteServer.BranchOf(ctx) == SiteServer.Branch.Nothing, other => other.Run(ctx => { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return Task.CompletedTask; }));
+        // The app's own port refuses (421) the host of the preview and the host of a site: those names belong to the sites port, never to the app.
+        app.Use(async (ctx, next) =>
+        {
+            if (await app.Services.GetRequiredService<SiteDirectory>().IsSiteOrPreviewHostAsync(HostNames.Normalize(ctx.Request.Host.Value), ctx.RequestAborted))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status421MisdirectedRequest;
+                return;
+            }
+            await next(ctx);
+        });
+        // Routing is written down here, after the two branches above and before the base: an endpoint that answers by itself cannot run on the sites port.
+        app.UseRouting();
+        app.UseBase();
+        app.MapBase();
+        return app;
+    }
+
+    /// <summary>Brings the schema up to date, repairs the folders of the sites, then starts.</summary>
+    public static async Task StartAsync(WebApplication app)
+    {
+        await app.StartBaseAsync();
+        await SiteRepair.RunAsync(app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), app.Services.GetRequiredService<SiteFolders>(), app.Logger);
+        await app.StartAsync();
+    }
+}
+
+public sealed class PagesProgram
+{
+    public static async Task Main(string[] args)
+    {
+        var app = PagesHost.Build(args);
+        await PagesHost.StartAsync(app);
+        await app.WaitForShutdownAsync();
+    }
+}
