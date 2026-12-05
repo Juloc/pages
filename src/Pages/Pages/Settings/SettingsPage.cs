@@ -14,7 +14,7 @@ namespace Pages.Settings;
 /// Two service calls (the settings, the proxy settings): both are <c>Execute</c> services around the old stores (see docs/DECISIONS.md).
 /// </summary>
 [Page("/settings", Permissions.Session, MaxBody = 16 * 1024)]
-[Budget(Calls = 2, Trips = 6)]     // the two settings services run the stores of 0.x with their own connections (fconns)
+[Budget(Calls = 2, Trips = 4)]     // the two settings services run the stores of 0.x with their own connections (fconns)
 public sealed class SettingsPage(ReadPagesSettings readSites, ReadProxySettings readProxy, UpdatePagesSettings updateSites, UpdateProxySettings updateProxy, ChangeProxyKey changeKey, TestProxy test) : Page
 {
     private Caller _caller = null!;

@@ -9,7 +9,7 @@ namespace Pages.Sites;
 /// Three service calls (the site, its files, its route); the files and the route are <c>Execute</c> services around the old stores, which keep their own connections, so the budget names the trips (docs/DECISIONS.md).
 /// </summary>
 [Page("/sites/{id:guid}", PagesHost.Perm.SitesRead, MaxBody = 4096)]
-[Budget(Calls = 3, Trips = 12)]     // ReadSiteFiles and ReadRoute run the stores of 0.x with their own connections (fconns); every store call is one trip
+[Budget(Calls = 3, Trips = 9)]     // ReadSiteFiles and ReadRoute run the stores of 0.x with their own connections (fconns); every store call is one trip
 public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRoute readRoute, PublishSite publish, UnpublishSite unpublish, AskRoute ask, CheckRoute check, UpdateSite update) : Page
 {
     /// <summary>How many files one page of the table shows; a site holds at most 2000.</summary>
@@ -71,7 +71,7 @@ public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRou
         }
         var published = _site.State == "published";
         page.Add(new Card("sites.publishing",
-            new El(Tag.Div, new Badge(RouteWords.PublishedKey(_site), RouteWords.PublishedKind(_site)), new El(Tag.P, new T(published ? "sites.published_text" : "sites.draft_text")).Class("muted")).Class("stack").Class("s"),
+            new El(Tag.Div, new El(Tag.Div, new Badge(RouteWords.PublishedKey(_site), RouteWords.PublishedKind(_site))).Class("cluster"), new El(Tag.P, new T(published ? "sites.published_text" : "sites.draft_text")).Class("muted")).Class("stack").Class("s"),
             new LiveRegion(RouteLive.Region, address + "/route", RouteLive.Stream, new RouteStatus(_site, _route)),
             PublishButtons(address, published)));
         page.Add(new Card("files.title", FilesBody(address)));
@@ -99,7 +99,7 @@ public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRou
         {
             new Meter(_site.Bytes / 1048576.0, SiteLimits.MaxSite / 1048576.0) { LabelKey = "files.usage", TextKey = "files.usage_text", Tone = Tone(_site.Bytes, SiteLimits.MaxSite) },
             new Meter(_site.Files, SiteLimits.MaxFiles) { LabelKey = "files.count", TextKey = "files.count_text", Tone = Tone(_site.Files, SiteLimits.MaxFiles) },
-            new El(Tag.P, new Say("files.limits", ("maxFile", (SiteLimits.MaxFile / 1048576).ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("muted"),
+            new El(Tag.P, new T("files.limits")).Class("muted"),
         };
         if (_canWrite)
             parts.Add(new El(Tag.Div,

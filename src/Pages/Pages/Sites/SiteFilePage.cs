@@ -7,6 +7,7 @@ namespace Pages.Sites;
 /// because a row shows only its main action there (MOBILE-02). The file is read from the list of the site, so it is the person's own (DATA-03).
 /// </summary>
 [Page("/sites/{id:guid}/file", PagesHost.Perm.SitesRead, MaxBody = 4096)]
+[Budget(Calls = 2, Trips = 5)]     // ReadSiteFiles runs the old store with its own connection (fconns), see docs/DECISIONS.md
 public sealed class SiteFilePage(ReadSite readSite, ReadSiteFiles readFiles) : Page
 {
     private Site _site = default!;

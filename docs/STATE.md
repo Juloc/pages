@@ -118,3 +118,5 @@ Commits: text corrections d68309f; the serving code with all points below in one
 | + | Test through the real pipeline with a database | `PipelineTests` (2 tests) | see above | done |
 | + | Forwarded headers on the sites port | written in ARCHITECTURE.md: not applied; the proxy must pass the original `Host`; `X-Forwarded-Host` and `Forwarded` are ignored | `The_port_of_the_host_is_not_part_of_the_name_and_a_forwarded_host_means_nothing` | done |
 | base | The base's session cookie loses `__Host-` without HTTPS | for the base (the orchestrator) | | not ours |
+
+**2026-12-05, slice P2 of the move is built on branch `move-1.0`** (not merged, not released): every screen is a server page that works without script, the route state is a live region, the walkthrough runs (details, stopgaps and what is left in [MOVE-1.0.md](MOVE-1.0.md), "P2 done"). Still to do: P3 (clean) and P4 (product page).

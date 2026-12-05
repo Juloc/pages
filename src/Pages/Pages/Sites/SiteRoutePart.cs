@@ -7,7 +7,7 @@ namespace Pages.Sites;
 /// opened in a browser by hand it is a small page. Two service calls (the site, its route).
 /// </summary>
 [Part("/sites/{id:guid}/route", PagesHost.Perm.SitesRead)]
-[Budget(Calls = 2, Trips = 8)]     // ReadRoute is an Execute service around the old stores (they keep their own connection), so the trips are the stores' own, see docs/DECISIONS.md
+[Budget(Calls = 2, Trips = 7)]     // ReadRoute is an Execute service around the old stores (they keep their own connection), so the trips are the stores' own, see docs/DECISIONS.md
 public sealed class SiteRoutePart(ReadSite readSite, ReadRoute readRoute) : Part
 {
     private Site _site = default!;
