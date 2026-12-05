@@ -74,7 +74,8 @@ public static class PagesHost
         builder.Services.AddSingleton<RouteViews>();
         builder.Services.AddSingleton<SiteStore>();
         builder.Services.AddSingleton<SiteFileStore>();
-        builder.Services.AddSingleton(sp => SitesDb.Create(sp.GetRequiredService<IConfiguration>()["BASE_DB"] ?? throw new InvalidOperationException("BASE_DB is missing."), sp.GetRequiredService<IConfiguration>()["BASE_DB_PASSWORD_FILE"]));
+        // the same default as the base (OPS-02): without BASE_DB the service db of the stack
+        builder.Services.AddSingleton(sp => SitesDb.Create(sp.GetRequiredService<IConfiguration>()["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection, sp.GetRequiredService<IConfiguration>()["BASE_DB_PASSWORD_FILE"]));
         builder.Services.AddSingleton<SitesLimiter>();
         builder.Services.AddSingleton<SiteDirectory>();
         builder.Services.AddSingleton<ISiteDirectory>(sp => sp.GetRequiredService<SiteDirectory>());

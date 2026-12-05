@@ -4,6 +4,8 @@
 
 **2026-12-05, slice P0 of the move to base 1.4.0 is built on branch `move-1.0`** (not merged, not released; details in [MOVE-1.0.md](MOVE-1.0.md)): `PagesHost.cs` replaces `Program.cs` (the four calls, the definition, the sites port branched before `UseBase`), `HubFraming` is gone, the 0.x JSON endpoints are cut out, the app builds, starts and answers the base's own pages; 200 tests pass, 11 pipeline tests are skipped until P1. The app has no page of its own yet (`/` is 404) until P2.
 
+**2026-12-05, slice P3 of the move is built on branch `move-p3`** (clean: 0.x files, minimal Compose, Dockerfile with health check, CI as the base template, Dependabot; details, the stack update and what is left in [MOVE-1.0.md](MOVE-1.0.md), "P3 done").
+
 **2026-12-05, slice P1 of the move is built on branch `move-1.0`** (base dev 2.0.0-dev.1, synced to `e2a9de5`; not merged, not released): every endpoint of the old API is a service in `Service/Sites` and `Service/Settings`, the layers and topic folders are in place, the clock comes from `TimeProvider`, the 11 skipped tests run again against the services (details and what is left in [MOVE-1.0.md](MOVE-1.0.md), "P1 done"). Still no page of its own (P2).
 
 **2026-12-01, the move to base 1.0 is planned** ([MOVE-1.0.md](MOVE-1.0.md)): slices P0 to P4, built after `finance` has moved and with the owner's go. A trial run of the migration script on a copy worked.
