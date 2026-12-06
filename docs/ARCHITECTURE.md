@@ -47,7 +47,7 @@ Accounts, sessions, audit and settings come from the base. The domain suffix, th
 
 ## Files on disk
 
-`/data/sites/<site-id>/<path>`. The id, not the name, is the folder, so a name change moves nothing. The database index is the truth for limits; the folder is the truth for content; a start-up check repairs differences (listed in the audit).
+`/data/sites/<site-id>/<path>`. The id, not the name, is the folder, so a name change moves nothing. The database index is the truth for limits; the folder is the truth for content; a start-up check repairs differences (listed in the audit). A rename or move commits its booking first and moves the file after; a move the disk refuses puts the booking back. The start-up repair (`SiteRepair`) never deletes a file: a file the index does not know takes over a booking without a file that has the same SHA-256 (the two halves of a move a crash cut apart); every other unknown file, `.upload-*` leftover and folder of no site goes to `/data/sites-quarantine/<time>/<site-id>/<path>`, which is never served and never emptied by the app; index rows without a file are dropped.
 
 ## Upload and path safety
 
