@@ -136,12 +136,21 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             using var own = new CancellationTokenSource(TimeSpan.FromMinutes(1));
             var bt = own.Token;
-            await db.InTransactionAsync(async (conn, tx) =>
+            // the new path = the target + what followed the old one (nothing for a file, "/…" for a folder)
+            const string Rebook = "update site_files set path = $3 || substr(path, length($2) + 1) where site_id = $1 and (path = $2 or path like $4 escape '\\')";
+            // the booking is committed first, then the file moves: a crash in between leaves a booking without a file and a file without a booking of the
+            // same content, which the start-up repair heals by the hash (SiteRepair). The other order lost the file when the commit did not happen.
+            await db.InTransactionAsync(async (conn, tx) => { await conn.ExecAsync(tx, Rebook, bt, siteId, from, to, Like(from) + "/%"); }, bt);
+            try
             {
-                // the new path = the target + what followed the old one (nothing for a file, "/…" for a folder)
-                await conn.ExecAsync(tx, "update site_files set path = $3 || substr(path, length($2) + 1) where site_id = $1 and (path = $2 or path like $4 escape '\\')", bt, siteId, from, to, Like(from) + "/%");
                 if (File.Exists(source)) File.Move(source, target); else Directory.Move(source, target);
-            }, bt);
+            }
+            catch
+            {
+                // the move failed with the app still running: the booking goes back, so index and folder agree again
+                await db.InTransactionAsync(async (conn, tx) => { await conn.ExecAsync(tx, Rebook, bt, siteId, to, from, Like(to) + "/%"); }, CancellationToken.None);
+                throw;
+            }
             PruneEmptyParents(dir, source);
             return Result.Success;
         }, ct);

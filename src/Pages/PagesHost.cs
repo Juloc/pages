@@ -111,7 +111,7 @@ public static class PagesHost
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
-        await SiteRepair.RunAsync(app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), app.Services.GetRequiredService<SiteFolders>(), app.Logger);
+        await SiteRepair.RunAsync(app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), app.Services.GetRequiredService<SiteFolders>(), app.Services.GetRequiredService<TimeProvider>(), app.Logger);
         await app.StartAsync();
     }
 }

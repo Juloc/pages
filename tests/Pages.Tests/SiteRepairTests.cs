@@ -16,34 +16,68 @@ public sealed class SiteRepairTests : IDisposable
         return full;
     }
 
+    private static byte[] Sha(string text) => System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text));
+
+    private static Dictionary<Guid, Dictionary<string, byte[]>> Index(Guid site, params string[] paths) =>
+        new() { [site] = paths.ToDictionary(p => p, _ => Sha("x")) };
+
     [Fact]
-    public void A_consistent_site_needs_nothing() 
+    public void A_consistent_site_needs_nothing()
     {
         var a = Guid.NewGuid(); Put(a, "index.html"); Put(a, "css/a.css");
-        var plan = SiteRepair.Make(_root, new Dictionary<Guid, HashSet<string>> { [a] = ["index.html", "css/a.css"] });
+        var plan = SiteRepair.Make(_root, Index(a, "index.html", "css/a.css"));
         Assert.True(plan.Empty);
     }
 
     [Fact]
-    public void Unbooked_files_and_upload_leftovers_go_and_missing_files_are_dropped_from_the_index()
+    public void Unbooked_files_and_upload_leftovers_go_to_the_quarantine_and_missing_files_are_dropped_from_the_index()
     {
         var a = Guid.NewGuid();
         Put(a, "index.html");
-        var stray = Put(a, "big.bin");
+        var stray = Put(a, "big.bin", "other content");
         var temp = Put(a, "css/.upload-abc");
-        var plan = SiteRepair.Make(_root, new Dictionary<Guid, HashSet<string>> { [a] = ["index.html", "gone.html"] });
-        Assert.Equivalent(new[] { stray, temp }, plan.DeleteFiles);
+        var plan = SiteRepair.Make(_root, Index(a, "index.html", "gone.html"));
+        Assert.Equivalent(new[] { stray, temp }, plan.QuarantineFiles);
         Assert.Equal([(a, "gone.html")], plan.DeleteRows);
-        Assert.Empty(plan.DeleteFolders);
+        Assert.Empty(plan.HealRows);
+        Assert.Empty(plan.QuarantineFolders);
     }
 
     [Fact]
-    public void The_folder_of_a_site_that_is_gone_is_removed_and_a_site_without_a_folder_loses_its_rows()
+    public void A_file_with_the_content_of_a_booking_without_a_file_takes_it_over()
+    {
+        var a = Guid.NewGuid();
+        Put(a, "index.html");
+        Put(a, "new/page.html", "moved");
+        var index = Index(a, "index.html");
+        index[a]["old/page.html"] = Sha("moved");
+        var plan = SiteRepair.Make(_root, index);
+        Assert.Equal([(a, "old/page.html", "new/page.html")], plan.HealRows);
+        Assert.Empty(plan.QuarantineFiles);
+        Assert.Empty(plan.DeleteRows);
+    }
+
+    [Fact]
+    public void An_upload_leftover_never_takes_over_a_booking()
+    {
+        var a = Guid.NewGuid();
+        Put(a, "index.html");
+        var temp = Put(a, ".upload-abc", "moved");
+        var index = Index(a, "index.html");
+        index[a]["gone.html"] = Sha("moved");
+        var plan = SiteRepair.Make(_root, index);
+        Assert.Empty(plan.HealRows);
+        Assert.Equal([temp], plan.QuarantineFiles);
+        Assert.Equal([(a, "gone.html")], plan.DeleteRows);
+    }
+
+    [Fact]
+    public void The_folder_of_a_site_that_is_gone_goes_to_the_quarantine_and_a_site_without_a_folder_loses_its_rows()
     {
         var gone = Guid.NewGuid(); Put(gone, "index.html");
         var nofolder = Guid.NewGuid();
-        var plan = SiteRepair.Make(_root, new Dictionary<Guid, HashSet<string>> { [nofolder] = ["index.html"] });
-        Assert.Equal([Path.Combine(_root, gone.ToString("N"))], plan.DeleteFolders);
+        var plan = SiteRepair.Make(_root, Index(nofolder, "index.html"));
+        Assert.Equal([Path.Combine(_root, gone.ToString("N"))], plan.QuarantineFolders);
         Assert.Equal([(nofolder, "index.html")], plan.DeleteRows);
     }
 
@@ -53,7 +87,7 @@ public sealed class SiteRepairTests : IDisposable
         var a = Guid.NewGuid(); Put(a, "index.html");
         var outside = Path.Combine(_root, "outside.txt"); File.WriteAllText(outside, "keep");
         File.CreateSymbolicLink(Path.Combine(_root, a.ToString("N"), "link.txt"), outside);
-        var plan = SiteRepair.Make(_root, new Dictionary<Guid, HashSet<string>> { [a] = ["index.html"] });
+        var plan = SiteRepair.Make(_root, Index(a, "index.html"));
         Assert.True(plan.Empty);
     }
 
