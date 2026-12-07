@@ -1,5 +1,7 @@
 # State: where pages stands
 
+- **2026-12-07:** P3 is merged into this branch; the P4 documents are written (README as product page, `dev/screenshots.sh`, `docs/DEVELOPMENT.md`, `docs/LESSONS.md`, the changelog entry for 1.0.0). **Not run yet** (they need Docker): `dev/screenshots.sh` (the pictures in `docs/screenshots/` do not exist, so the README links point at them until it runs), the walkthrough, and `base/tools/check.sh`; base is not yet synced to the 2.0.0 tag.
+
 **Handover 2026-12-05 (from the Windows PC; work goes on on the Debian machine).**
 
 - **In `dev` (a1414b2):** pages on base dev (2.0.0-dev.1, e2a9de5): P0 (host class, sites port kept), P1 (services in layers, TimeProvider), P2 (every screen as a server page, upload with folders, LiveRegion for the route state, preview, settings). 221 tests green; the base walkthrough ran once (240 views, no faults besides one budget, fixed, not re-run). Three stopgaps for parts base lacks (file download page, PostButton with target, RowAction with a path), reported to the base chief, listed in DECISIONS.md. `ListenPorts`: with `ASPNETCORE_URLS` set (developer tools) both ports bind to loopback; production unchanged (accepted).
@@ -14,6 +16,8 @@
 **2026-12-01, 0.2.0 released and deployed** (GitHub Release v0.2.0; on the server the app joins the network `proxy` and resolves the proxy app's alias). The old mini-site has the start-page switch on (unknown addresses show its page; `/privacy` and `/terms` still redirect to their folders). Waiting for the owner to create pages' grant in the proxy app and paste the key; then publishing is tested against the real proxy with a test site.
 
 **2026-12-05, slice P0 of the move to base 1.4.0 is built on branch `move-1.0`** (not merged, not released; details in [MOVE-1.0.md](MOVE-1.0.md)): `PagesHost.cs` replaces `Program.cs` (the four calls, the definition, the sites port branched before `UseBase`), `HubFraming` is gone, the 0.x JSON endpoints are cut out, the app builds, starts and answers the base's own pages; 200 tests pass, 11 pipeline tests are skipped until P1. The app has no page of its own yet (`/` is 404) until P2.
+
+**2026-12-05, slice P3 of the move is built on branch `move-p3`** (clean: 0.x files, minimal Compose, Dockerfile with health check, CI as the base template, Dependabot; details, the stack update and what is left in [MOVE-1.0.md](MOVE-1.0.md), "P3 done").
 
 **2026-12-05, slice P1 of the move is built on branch `move-1.0`** (base dev 2.0.0-dev.1, synced to `e2a9de5`; not merged, not released): every endpoint of the old API is a service in `Service/Sites` and `Service/Settings`, the layers and topic folders are in place, the clock comes from `TimeProvider`, the 11 skipped tests run again against the services (details and what is left in [MOVE-1.0.md](MOVE-1.0.md), "P1 done"). Still no page of its own (P2).
 

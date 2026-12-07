@@ -83,3 +83,31 @@ A trial run of `scripts/migrate-1.0.sh` on a throw-away copy (2026-12-01) worked
 - **Defect of P1 found and fixed:** `.gitignore` had `data/`, which on Windows also hid `src/Pages/Data/` and `base/src/Base.Accounts/Data/`; P1 never committed them. They are in now.
 - **Tests:** see STATE.md. `PageBudgetTests` asks every fixed page with 10 000 sites. **Walkthrough** (375/820/1440, light and dark, with and without script): 240 views, no page wider than its window, no jump, no console error, no failed request; the one finding (trips of the file page) is a declared budget now.
 - **Left for P3/P4:** `wwwroot/` of 0.x, Compose and Dockerfile, CI; README and pictures. Not checked: the preview and the route lines against a real proxy and a real https host; a folder chosen in Firefox; a live region updating in a browser (tested through the job and the part, not by eye).
+
+## P3 done (2026-12-05, branch `move-p3`, base dev 2.0.0-dev.1)
+
+- **0.x leftovers removed:** `wwwroot/app.js`, `index.html`, `i18n/`, `sw.js`, `manifest.webmanifest` and also `wwwroot/app.css` (the app's stylesheet is `Assets/app.css` since P2; the old file would only have been served as a static file). Kept: `wwwroot/icon.svg` and `icon-maskable.svg` (the app's own artwork wins over the icon the base would draw, `Pwa.cs`). The base serves the manifest and the worker itself (`Installable` is the default). The two tests that read the old `i18n/*.js` and `app.js` are gone (the texts of the route states are in `Texts/` and covered by the base's text tests).
+- **Compose (root):** as the base template writes it: `app`, `db`, volumes `data` and `db`, no `environment` on the app, no database port, no init container, no hardening, no health check. The app keeps two ports on `127.0.0.1` (8080 app, 8081 sites).
+- **Found by running the image:** the app read `BASE_DB` itself for its own database access (`SitesDb`) and stopped with "BASE_DB is missing" when the Compose file sets nothing. It uses the base's `BaseApp.DefaultConnection` now, as the base does. No test starts the image, so only running the Compose file shows it.
+- **Dockerfile:** as the base template (heap limits, `HEALTHCHECK` over `/dev/tcp` on 8080, user and data folder in the image); `EXPOSE 8080 8081`. No `ASPNETCORE_HTTP_PORTS`: the two ports are bound in code. No `base/ui` copy: the copy of the base has none.
+- **CI:** `build.yml` is the base template (build, tests with a PostgreSQL service and `BASE_TEST_DB`, image build; `main` and `dev`), `release.yml` kept; all actions pinned by full commit hash (checkout v7.0.1, setup-dotnet v6.1.0, hashes looked up on GitHub). `.github/dependabot.yml`: monthly for NuGet, GitHub Actions and Docker, grouped, no major versions.
+- **`deploy/stack/docker-compose.yml`** (image tag stays `0.2.1`, no version bump here): the same minimal shape (no init container, no hardening, no health check, no published database port; the image's `HEALTHCHECK` replaces `dotnet Pages.dll health`, which no longer exists). It keeps the layout of the volume the live stack was made with.
+
+### What the owner's stack needs on update (to the release that carries this image)
+
+The live database was made by the 0.3.4 template: one volume `data` with the folders `postgres/`, `app/` (the key file `secret.key`) and `db-secret/` (the file `password`, made once by the init container), database `app`, user `app`. The new stack file keeps exactly that:
+
+1. Replace the stack file by `deploy/stack/docker-compose.yml` (only the image tag changes per release). The service `init` goes: it only made the folders and the password once; they exist and keep their owner (1654) and rights. `BASE_DB` and `BASE_DB_PASSWORD_FILE` stay on the app (an existing database keeps the user it was made with, base 0.4.12). The volume `data` and its three folders are not touched: no dump, no copy, no data loss. Do not use `down -v`.
+2. The health check is in the image now; the old check (`dotnet Pages.dll health`) is not in the compose file any more. `read_only` and `cap_drop` are gone (OPS-02); the app writes only to `/data`.
+3. The app reads `/run/db-secret/password` as user 1654; the file is mode 400 and owned by 1654, as before.
+4. The network `proxy` stays external and only on the app; ports 8090 and 8091 are as before.
+5. Roll back = the old tag and the old file; nothing in the database was changed by P0 to P3 (no migration changed).
+6. **Not checked:** the update on the real volume (the probe used a fresh root stack); a fresh start of the stack file with an empty volume does not work and is not meant to (no init container: a new installation uses the root file).
+
+### Check
+
+- `base/tools/check.sh`: build, page budgets and tests green; **file rules red only because the base repository has no release tag of major 2** (`check-app.sh` of the base wants a stable `v2.Y.Z`; with `check-app.sh --head` it says "Clean"; one warning SVC-01 for `Serving/`, agreed). The walkthrough step failed once inside `check.sh` with a "Failed to fetch" of the measuring script while the machine was busy; run alone it gave 240 views, 0 faults. So `check: green` needs the 2.0.0 tag (P4 or the final sync).
+
+### Left for P4
+
+README by DOC-01 to DOC-05 (no screenshot yet), pictures through `base/tools/walkthrough.sh --pictures`, `docs/LESSONS.md`, release notes; sync `base/` to the 2.0.0 tag (14 files of the base's working tree already differ) and run `check.sh` green; the `Serving/` layout warning stays until base 1.2 decides.

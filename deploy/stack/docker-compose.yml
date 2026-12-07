@@ -1,5 +1,7 @@
 # Pages: the production stack (for Dockhand). Nothing here is deployed by this repository.
-# The same as the Compose file at the root, but with the published image instead of a build. No variables, no secret (OPS-02).
+# The same shape as the Compose file at the root (OPS-02), but with the published image, and with the layout of the EXISTING volume:
+# one volume "data" with the folders postgres, app and db-secret (made by the 0.x stack), the database user "app" and its password file.
+# They stay as they are, so an update loses nothing. A new installation uses the Compose file at the root instead.
 # The image is pinned to a version tag built by .github/workflows/release.yml. To update: change the tag below, then pull and up -d.
 # Ports: 8090 is the app (the owner's interface), 8091 the sites. The proxy routes the app's host name to 8090 and each site's host name
 # (and the preview host) to 8091, passing the visitor's original Host. Change the left-hand numbers if they are taken on the server.
@@ -9,73 +11,19 @@
 name: pages
 
 services:
-  # Runs once before the others: lays out the volume (one folder each for PostgreSQL, the app, and the database password) and,
-  # at the very first start, makes a random database password. So this file holds no secret.
-  init:
-    image: postgres:18          # only for its shell tools; the image is needed anyway
-    user: "0:0"
-    restart: "no"
-    entrypoint:
-      - sh
-      - -c
-      - |
-        set -e
-        mkdir -p /vol/postgres /vol/app /vol/db-secret
-        if [ ! -s /vol/db-secret/password ]; then (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /vol/db-secret/password); fi
-        chown 1654:1654 /vol/app /vol/db-secret /vol/db-secret/password
-        chmod 700 /vol/app /vol/db-secret
-        chmod 400 /vol/db-secret/password
-    volumes:
-      - data:/vol
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-
-  db:
-    image: postgres:18
-    restart: unless-stopped
-    depends_on:
-      init:
-        condition: service_completed_successfully
-    environment:
-      POSTGRES_DB: app
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD_FILE: /run/db-secret/password
-    volumes:
-      - type: volume
-        source: data
-        target: /var/lib/postgresql
-        volume:
-          subpath: postgres
-      - type: volume
-        source: data
-        target: /run/db-secret
-        read_only: true
-        volume:
-          subpath: db-secret
-    # no published port: only the app reaches the database, on the internal network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d app"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   app:
     image: ghcr.io/juloc/pages:0.2.1
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
+      # the existing database keeps the user it was made with (base 0.4.12)
       BASE_DB: "Host=db;Database=app;Username=app"
       BASE_DB_PASSWORD_FILE: /run/db-secret/password
+    ports:
+      - "8090:8080"
+      # the sites port: published sites are served here, chosen by host name
+      - "8091:8081"
     volumes:
-      # the server's key file (secret.key): must survive an update, or nobody could sign in afterwards
+      # the key file (secret.key): must survive an update, or nobody could sign in afterwards
       - type: volume
         source: data
         target: /data
@@ -87,31 +35,25 @@ services:
         read_only: true
         volume:
           subpath: db-secret
-    # the app also joins the shared network of the proxy app (created there, external here), so it can ask for routes at its address
-    # (http://<alias>:8080/api/apps/v1, the alias is the proxy app's). The database stays only on the default network.
+    depends_on:
+      - db
+    # also on the shared network of the proxy app (created there), so it can ask for routes at the proxy app's address
     networks:
       - default
       - proxy
-    # reached by the proxy in the local network; nothing else should route to these ports
-    ports:
-      - "8090:8080"
-      # the sites port: published sites are served here, chosen by host name (the proxy app routes their names to it)
-      - "8091:8081"
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    # nothing is written outside the data volume: the root file system is read-only, /tmp is memory
-    read_only: true
-    tmpfs:
-      - /tmp
-    # the server asks itself (the runtime image has no curl): healthy means the server answers and the database too
-    healthcheck:
-      test: ["CMD", "dotnet", "Pages.dll", "health"]
-      interval: 30s
-      timeout: 10s
-      start_period: 40s
-      retries: 3
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      # ignored: the database exists already, its password is the one in the file above
+      POSTGRES_PASSWORD: app
+    volumes:
+      - type: volume
+        source: data
+        target: /var/lib/postgresql
+        volume:
+          subpath: postgres
 
 volumes:
   data:

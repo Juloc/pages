@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using System.Text.RegularExpressions;
 using Pages.Proxy;
 
 namespace Pages.Tests;
@@ -124,44 +123,4 @@ public sealed class ProxyClientTests
     [InlineData("cdy_0123456789_se cret", null)]
     [InlineData("cdy__secretsecret", null)]
     public void A_key_has_the_shape_and_shows_only_its_id(string key, string? id) => Assert.Equal(id, ProxyKeys.IdOf(key));
-
-    // ---- the texts: every state and every reason has a text in both languages (I18N-01) ----
-
-    private static string Wwwroot
-    {
-        get
-        {
-            var dir = AppContext.BaseDirectory;
-            while (dir is not null && !File.Exists(Path.Combine(dir, "Pages.slnx"))) dir = Path.GetDirectoryName(dir);
-            return Path.Combine(dir!, "src", "Pages", "wwwroot");
-        }
-    }
-
-    private static HashSet<string> Keys(string file) => Regex.Matches(File.ReadAllText(Path.Combine(Wwwroot, "i18n", file)), @"^\s*'([^']+)':", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToHashSet();
-
-    private static readonly string[] States = ["none", "asked", "cert_pending", "active", "refused", "removing"];
-    private static readonly string[] Reasons = ["not_in_grant", "name_not_allowed", "name_unavailable", "invalid_host", "mode_not_allowed", "limit_reached", "grant_disabled", "domain_disabled", "removed_by_owner", "apply_failed", "blocked_by_drift"];
-
-    [Fact]
-    public void Every_state_and_every_reason_of_the_contract_has_a_chip_a_line_and_a_text_in_german_and_english()
-    {
-        var de = Keys("de.js"); var en = Keys("en.js");
-        var needed = States.SelectMany(s => new[] { "sites.route." + s, "sites.route.line." + s })
-            .Concat(Reasons.Select(r => "sites.route.reason." + r)).Concat(["sites.route.reason.unknown", "sites.route.ask", "sites.route.check", "sites.route.trouble.busy", "sites.route.trouble.key", "sites.route.trouble.unreachable", "sites.route.trouble.unreachableNever", "sites.route.trouble.stopped", "sites.route.certUntil"]).ToList();
-        Assert.All(needed, k => { Assert.Contains(k, de); Assert.Contains(k, en); });
-        Assert.Equal(de.OrderBy(x => x), en.OrderBy(x => x));                                              // the two files have the same keys
-        // the page builds these keys from the state and the reason, so the names must not drift
-        var js = File.ReadAllText(Path.Combine(Wwwroot, "app.js"));
-        Assert.Contains("'sites.route.line.' + state", js);
-        Assert.Contains("'sites.route.reason.' + (REASON_ALIAS[code] || code)", js);
-        Assert.All(States, s => Assert.Matches($@"\b{s}:\s*'", js[js.IndexOf("const ROUTE_CHIP")..js.IndexOf("const REASON_ALIAS")]));
-        // the old names for "name not free" show the same text
-        Assert.All(new[] { "host_taken", "name_taken", "name_reserved" }, a => Assert.Contains($"{a}: 'name_unavailable'", js));
-    }
-
-    [Fact]
-    public void The_text_for_a_name_that_is_not_free_is_the_one_the_owner_decided()
-    {
-        Assert.Contains("'sites.route.reason.name_unavailable': 'Dieser Name ist beim Proxy nicht frei, wähle einen anderen.'", File.ReadAllText(Path.Combine(Wwwroot, "i18n", "de.js")));
-    }
 }
