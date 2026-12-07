@@ -3,7 +3,7 @@ using Base.Ui;
 namespace Pages.Sites;
 
 /// <summary>The words and chips of a route: which state a person sees, the chip colour and the text key of a reason (the same set as the 0.x page).</summary>
-internal static class RouteWords
+public static class RouteWords
 {
     /// <summary>The state a person sees: a taken-back site whose route is still being removed shows "being removed", whatever the last answer was.</summary>
     public static string Shown(Site site, RouteInfo route) =>

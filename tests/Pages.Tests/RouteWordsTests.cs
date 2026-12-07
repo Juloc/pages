@@ -1,0 +1,44 @@
+using Base.Ui;
+using Pages.Sites;
+
+namespace Pages.Tests;
+
+/// <summary>
+/// The words of a route: every state and every reason of the proxy app's contract has a text in both languages (I18N-01). A reason shows only when the proxy refuses,
+/// so a missing text would stop the site page exactly then and no other test would see it. (The 0.x test read the i18n files of the old script; this one asks the page's own words.)
+/// </summary>
+public sealed class RouteWordsTests
+{
+    private static readonly string[] States = ["none", "asked", "cert_pending", "active", "refused", "removing"];
+    private static readonly string[] Reasons = ["not_in_grant", "name_not_allowed", "name_unavailable", "invalid_host", "mode_not_allowed", "limit_reached", "grant_disabled", "domain_disabled", "removed_by_owner", "apply_failed", "blocked_by_drift"];
+    private static readonly string[] Others = ["sites.route.ask", "sites.route.check", "sites.route.cert_until", "sites.route.trouble.busy", "sites.route.trouble.busy_soon", "sites.route.trouble.key", "sites.route.trouble.unreachable", "sites.route.trouble.unreachable_never", "sites.route.trouble.stopped"];
+
+    private static string TextFile(string language)
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "Pages.slnx"))) dir = Path.GetDirectoryName(dir);
+        return File.ReadAllText(Path.Combine(dir!, "src", "Pages", "Texts", language + ".txt"));
+    }
+
+    [Fact]
+    public void Every_state_and_every_reason_of_the_contract_has_a_chip_a_line_and_a_text_in_german_and_english()
+    {
+        var sets = Texts.Load(typeof(PagesHost).Assembly);
+        var needed = States.SelectMany(s => new[] { RouteWords.ChipKey(s), RouteWords.LineKey(s) }).Concat(Reasons.Select(RouteWords.ReasonKey)).Append(RouteWords.ReasonKey("a code of tomorrow")).Concat(Others).ToList();
+        Assert.All(Texts.Languages, l => Assert.All(needed, k => Assert.True(sets[l].Has(k), $"no text '{k}' in '{l}'")));
+        // every state and every reason has words of its own: none falls back to the text of another
+        Assert.Equal(States.Length, States.Select(RouteWords.ChipKey).Distinct().Count());
+        Assert.Equal(States.Length, States.Select(RouteWords.LineKey).Distinct().Count());
+        Assert.Equal(Reasons.Length, Reasons.Select(RouteWords.ReasonKey).Distinct().Count());
+        Assert.All(Reasons, r => Assert.NotEqual("sites.route.reason.unknown", RouteWords.ReasonKey(r)));
+        Assert.Equal("sites.route.reason.unknown", RouteWords.ReasonKey(null));
+        // the old names for "name not free" show the same text
+        Assert.All(new[] { "host_taken", "name_taken", "name_reserved" }, a => Assert.Equal("sites.route.reason.name_unavailable", RouteWords.ReasonKey(a)));
+    }
+
+    [Fact]
+    public void The_text_for_a_name_that_is_not_free_is_the_one_the_owner_decided()
+    {
+        Assert.Contains("\nsites.route.reason.name_unavailable = Dieser Name ist beim Proxy nicht frei, wähle einen anderen.\n", TextFile("de").ReplaceLineEndings("\n"));
+    }
+}
