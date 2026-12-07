@@ -82,9 +82,10 @@ public sealed class SettingsPage(ReadPagesSettings readSites, ReadProxySettings 
                 new HiddenField("do", "proxy"),
                 new FormControl("url", "settings.proxy.url", Form, maxLength: 200, start: _proxy.Url ?? "").Raw().Hints("off").PlaceholderValue("http://").Hint("settings.proxy.url_hint"),
                 new FormSwitch("enabled", "settings.proxy.enabled", Form, _proxy.Enabled, "settings.proxy.enabled_hint"),
-                new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = "proxy" },
-            // "Test" asks the proxy with what is SAVED (so it is a form of its own, and its failure stands at it)
-            new Form("/settings", new HiddenField("do", "test"), new El(Tag.Div, new Button("settings.proxy.test", ButtonKind.Tonal) { IconName = Ic.Refresh }).Class("form-actions")) { Id = "test" },
+                // "Test" stands in the same row as "Save" but sends the form "test" below (form="test"), so the two buttons line up
+                new El(Tag.Div, new Button("settings.proxy.test", ButtonKind.Tonal) { IconName = Ic.Refresh, FormId = "test" }, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = "proxy" },
+            // "Test" asks the proxy with what is SAVED (so it is a form of its own, and its failure stands at it); its button is in the row above
+            new Form("/settings", new HiddenField("do", "test")) { Id = "test", Layout = "" },
             new Form("/settings",
                 new HiddenField("do", "key"),
                 new FormControl("key", "settings.proxy.key", Form, ControlKind.Password, maxLength: 300).Raw().Hints("off").Hint(_proxy.KeySet ? "settings.proxy.key_hint_set" : "settings.proxy.key_hint"),
