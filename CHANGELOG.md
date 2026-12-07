@@ -2,6 +2,23 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased (1.0.0)
+
+A new interface and a new Compose layout. Your sites, their files and their addresses stay as they are.
+
+- New: every screen is built on the server and works without script; script only makes it nicer.
+- New: upload a whole folder at once, with its folders kept; a refused path is named.
+- New: the state of a site's address (asked, certificate pending, active, refused) updates live on the site page while it is made, with the reason when it is refused.
+- New: the settings page holds the domain, the preview address, the proxy app and the usual account settings.
+- Changed: the Compose file is minimal (the app and its database, two volumes, no database port); the sites are on port 8081 of the machine.
+- Changed: the image checks its own health.
+
+What to do when updating:
+
+- Back up the volume first (the volume `data` of the stack, and `db` in the root layout).
+- Use `deploy/stack/docker-compose.yml`: it keeps the existing volume and its database password file, so nothing is lost and the app is not locked out of its database.
+- Never use `down -v`: it deletes the volumes.
+
 ## 0.2.1 (2026-12-04)
 
 - Fix: the list of routes from the proxy app (`{"items": [...]}`) was not read, so a published site stayed "asked" with "proxy unreachable" although its route was live.

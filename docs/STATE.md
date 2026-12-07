@@ -1,5 +1,7 @@
 # State: where pages stands
 
+- **2026-12-07:** P3 is merged into this branch; the P4 documents are written (README as product page, `dev/screenshots.sh`, `docs/DEVELOPMENT.md`, `docs/LESSONS.md`, the changelog entry for 1.0.0). **Not run yet** (they need Docker): `dev/screenshots.sh` (the pictures in `docs/screenshots/` do not exist, so the README links point at them until it runs), the walkthrough, and `base/tools/check.sh`; base is not yet synced to the 2.0.0 tag.
+
 **Handover 2026-12-05 (from the Windows PC; work goes on on the Debian machine).**
 
 - **In `dev` (a1414b2):** pages on base dev (2.0.0-dev.1, e2a9de5): P0 (host class, sites port kept), P1 (services in layers, TimeProvider), P2 (every screen as a server page, upload with folders, LiveRegion for the route state, preview, settings). 221 tests green; the base walkthrough ran once (240 views, no faults besides one budget, fixed, not re-run). Three stopgaps for parts base lacks (file download page, PostButton with target, RowAction with a path), reported to the base chief, listed in DECISIONS.md. `ListenPorts`: with `ASPNETCORE_URLS` set (developer tools) both ports bind to loopback; production unchanged (accepted).
