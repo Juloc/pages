@@ -1,6 +1,6 @@
 # pages: working rules
 
-An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **2.0.0-dev.3** (the copy in `base/`).
+An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **2.0.0-dev.3** (the copy in `base/`). The owner's ground rules apply on top (the agent rules; on the owner's machine they load from `~/.claude/CLAUDE.md`).
 
 ## Project rules (this app)
 
@@ -12,26 +12,40 @@ An app of the owner's family for mini-sites: small static websites, each a name 
 6. **Say what was not checked.** Report to the owner in German, short; files in English.
 7. **Releases, the GitHub repository and the deployment are the orchestrator's** and need the owner's yes. No push.
 
-## Rules of the base (from the start template)
+## Rules of the base (from its template)
 
-1. **The rulebook is [base/RULES.md](base/RULES.md).** Every rule there applies here; cite the numbers (`AUTH-03`) in comments and reviews. A SHOULD rule that this app does not follow is written down with its reason in `docs/DECISIONS.md`.
+1. **The rulebook is [base/RULES.md](base/RULES.md).** Every rule there applies here; cite the numbers (`AUTH-03`) in comments and reviews. A SHOULD rule that this app does not follow is written down with its reason in `docs/DECISIONS.md`. How a page, a service and a component are written: [base/GUIDE.md](base/GUIDE.md).
 2. **`base/` is a copy and is never edited here** (CODE-07). A change to it goes into the base repository and comes back with its `scripts/sync-base.sh`; `scripts/check-app.sh` shows drift. After a sync, the version above changes with it.
-3. **Before building a part of the interface, look at the catalogue** (`/base/catalog.html`, KIT-02) and use what is there: `shell()`, `field()`, `openDialog()`, `toast()`, `emptyState()`, icons through `icon()`. Something missing that a second app would need too belongs into the base, not here.
-4. **The colour of this app is one variable** (COLOR-01): `--accent-hue: 215` in `src/Pages/wwwroot/app.css`. No colour values anywhere else.
-5. **Every text goes through `t()`** in German and English (I18N-01); the server answers failures with a code that has a text (I18N-02).
-6. **The server:** endpoints under `/api` are behind the guard (SEC-03, SEC-04); take the person from `ctx.Person()`, check input with a `Validator` (FORM-02), name the owner in every SQL statement (DATA-03), return `Result` or `Error` (CODE-04). Schema changes are a new numbered script in `Migrations/` (DATA-02). A new setting gets a `SettingRule` (OPS-03). An endpoint that needs a role is mapped with `.RequireRole("admin")` (SEC-03). What the app is (name, description, icon, roles, `AccentHue` equal to `--accent-hue`) stands once in the `BaseAppOptions` of `Program.cs`; `/api/about` is made from it (CONTRACT-02).
-7. **No new packages, no build step in the browser, no variables in the Compose file** (CODE-02, CODE-06, OPS-02).
-8. **Nothing private in the repository** (SEC-06). **Never type a real password**; test accounts are throwaway values on localhost.
-9. **Verify by running** (TEST-02): `docker compose up -d --build`, then look at the change at 375 px and wide, light and dark. Say what was not checked.
-10. **Docs change with behaviour.** Commits are small with a clear subject.
+3. **Pages are written by the server from C# components** (PAGE-01, PAGE-02). **Before building a page, look at the catalogue** (`/base/catalog`, KIT-02) and use what is there (`Card`, `Table`, `Form`, `FormControl`, `EmptyState`, `Pager`, `DialogCard`, `Confirm`, `Icon`, `Deferred`, ...). A page is one class: `Load` fetches all data and awaits, `Define` builds the frame and awaits nothing. A page works without script; a script only improves it (PAGE-01). A page shows at once and does not jump (SHELL-02): what arrives later is a `Deferred` of fixed height, and no value is shown and then swapped. A part the catalogue lacks: tell the base chief chat at once, build it here in `Components/` as a stopgap with a comment naming the base so your work goes on, then hand it over; when the base has it, switch to the base's part and remove your own. The AI goes only through the base's `AskAi` and `HubAi` (AI-01), never through a client of the app's own.
+4. **The backend has three layers** (SVC-01): `Data/` records that check themselves, `Logic/` writes and rules of more than one statement (takes a transaction, never opens one), `Service/` one class per operation, the only door into the data. A service names its area, its operation and its **permission**; a page names its permission too (SEC-03). **A page calls services, never SQL**: no `Sql`, `Tx` or connection under `Pages/` and `Components/` (PAGE-02); SQL stands in the service or logic method that runs it and names the owner of the row, or the person it is shared with (DATA-01, DATA-03). Return `Result` or `Error` with a stable code (CODE-04); check input with a `Validator` and show every wrong field at once (FORM-02). Schema changes are a new numbered script in `Migrations/` (DATA-02). **The layout** (decision 330 D): the layers are the top folders, and inside a layer one folder per topic once it holds more than eight files (`Service/Items/`, `Pages/Items/`; the namespace is the topic, `MyApp.Items`). Code that talks to another system is in `Integrations/`, work without a request in `Workers/`; neither folder exists unless needed. `scripts/check-app.sh` warns about a faulty layout now and fails on it from base 1.2. A new setting gets a `SettingRule` (OPS-03). A service that something besides a page calls (a phone app) gets `[ServiceEndpoint]`; a dangerous step declares `StepUp` (AUTH-15).
+5. **Budgets** (PERF-01, PERF-02, PERF-04): a page makes at most 3 service calls and 3 trips and writes at most 100 kB of HTML, and answers within 30 ms when warm. A page that needs more declares it with `[Budget(...)]` and says why; a part that cannot keep the budget is a `Deferred`. `PageBudgetTests` asks every page and fails for one over its budget; the walkthrough prints the times.
+6. **The colour of this app is one variable** (COLOR-01): `--accent-hue: 215` in `src/Pages/Assets/app.css` (or `--accent-color` with any CSS colour). No colour values anywhere else. What the app is (id, name, description, icon, places, roles with their permissions, `AccentHue` equal to `--accent-hue`) stands once in the `BaseAppOptions` of `PagesHost.cs`; `/api/about`, the manifest, the icons and the service worker are made from it (CONTRACT-02, SEC-08).
+7. **Every text goes through `Texts`** (`h.T("key")`, files `Texts/de.txt` and `Texts/en.txt` with the same keys, I18N-01); the server answers failures with a code that has a text (I18N-02).
+8. **No new packages, no build step in the browser, no variables in the Compose file** (CODE-02, CODE-06, OPS-02). A change that takes a form to the server needs the token and the origin (SEC-04); never write markup from text (SEC-05).
+9. **Nothing private in the repository** (SEC-06). **Never type a real password**; test accounts are throwaway values on localhost.
+10. **Verify by running** (TEST-02): `docker compose up -d --build`, then look at the change at 375 px and wide, light and dark, with script and without. Say what was not checked. **Before every push run `base/tools/check.sh`** (TEST-03): the build, the file rules, the page budgets, the tests and the walkthrough (TEST-04); push when its last line is `check: green`, and look at the pictures it names when a page changed. Keep `scripts/walkthrough-seed.sql` and `scripts/walkthrough-pages.txt` in step with the app, so every list is walked with rows in it.
+11. **Docs change with behaviour.** Commits are small with a clear subject. One change is one result: small, on a branch that lives a day or two and is then merged into `dev` or dropped. While the build of `dev` or `main` is red nothing else is merged there; the fix goes first (TEST-03). A test that is red without a cause in the code is taken out the same day and gets a fix of its own (TEST-01). Work goes to `dev` without asking; a release (`dev` into `main`, tag, GitHub Release) needs the owner's yes (agent rules C-04). Build chats run on Sonnet, the chief on Opus (C-20).
+12. **The README is the product page** (DOC-01 to DOC-04): in English, written for the person who uses the app (what they get, not how it is built), screenshots with made-up data, how to install it, links to `docs/`. Work notes, plans, decisions, structure and anything the owner said go to `docs/`, never into the README. When the example feature is replaced, the README is rewritten for what the app is for.
+13. **Read `base/LESSONS.md` and `docs/LESSONS.md` before work** (DOC-06). After a mishap write three lines in `docs/LESSONS.md` (what happened, why, what prevents it now); tell the base chief chat when other apps can learn from it.
+14. **A release renews the README and is a GitHub Release** (DOC-05): read the README against the version, make the screenshots again with `dev/screenshots.sh` when something visible changed, tag, then `gh release create vX.Y.Z --notes-file <notes>` with notes for the people who use the app, from `CHANGELOG.md`.
 
 ## Map
 
 | Where | What |
 |---|---|
-| `src/Pages/Program.cs` | Start: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`, then the app's own services and endpoints. |
-| `src/Pages/Items/` | The example feature (store and endpoints). Replace it by what the app is for; keep the pattern. |
+| `src/Pages/PagesHost.cs` | The app's definition (`BaseAppOptions`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
+| `src/Pages/Data/` | Records: parameters, inputs, rows, one folder per topic (`Sites/`, `Settings/`). An input checks itself. |
+| `src/Pages/Logic/` | Writes and rules of more than one statement; a method takes a transaction (made when the app needs it). |
+| `src/Pages/Service/` | One class per operation (area, operation, permission), by topic (`Sites/`, `Settings/`). |
+| `src/Pages/Pages/` | One class per page (`Sites/SitePage.cs`, with `SitePage.css` beside it), and `Settings/`. |
+| `src/Pages/Serving/` | The sites port (8081) and the preview host: their own small pipeline, branched by the local port before `UseBase` (docs/DECISIONS.md, 2026-12-01). Never reaches the app's pages, services or sessions. |
+| `src/Pages/Integrations/Proxy/`, `Workers/` | The client of the proxy app (routes and certificates) and the route job. |
+| `src/Pages/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
+| `src/Pages/Integrations/`, `Workers/` | Only when needed: code that talks to another system; background and timed jobs. |
+| `src/Pages/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
 | `src/Pages/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
-| `src/Pages/wwwroot/` | `index.html`, `app.css` (the accent), `app.js` (pages), `i18n/` (texts), the PWA files. |
-| `base/` | The copy of the base: C# modules (`src/Base.*`), the look (`ui/`), `RULES.md`, `VERSION`, `MANIFEST`. |
-| `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, one volume (OPS-01). |
+| `src/Pages/Assets/` | `app.css`: the accent and what is special to this app. |
+| `tests/Pages.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests. |
+| `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
+| `dev/screenshots.sh`, `scripts/` | `walkthrough-seed.sql` and `walkthrough-pages.txt`: made-up rows and deeper pages for the walkthrough (TEST-04). |
+| `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01); the Compose file is minimal, the rest is in the image (OPS-02). |
