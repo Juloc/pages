@@ -1,6 +1,6 @@
 # pages: working rules
 
-An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **2.0.0-dev.3** (the copy in `base/`). The owner's ground rules apply on top (the agent rules; on the owner's machine they load from `~/.claude/CLAUDE.md`).
+An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **2.0.0-dev.21** (the copy in `base/`). The owner's ground rules apply on top (the agent rules; on the owner's machine they load from `~/.claude/CLAUDE.md`).
 
 **Before any work in this repository read `docs/WORKING-RULES.md` (the full rules and the map) and `docs/STATE.md`. Look rules up by number in `base/RULES-INDEX.md` when it exists, else `grep -n 'RULE-ID' base/RULES.md`; never read RULES.md, GUIDE.md or DECISIONS.md whole.**
 
