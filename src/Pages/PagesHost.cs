@@ -34,6 +34,7 @@ public static class PagesHost
         Description = new Localized("Small static websites: a name and a folder of files.", "Kleine statische Websites: ein Name und ein Ordner mit Dateien."),
         Icon = "globe",
         AccentHue = 215,                                  // the same number as --accent-hue in Assets/app.css
+        AccentColor = "#1f1f1f",                          // the same colour as --accent-color in Assets/app.css (COLOR-01): graphite like Caddy
         Start = "/",
         Places =
         [
