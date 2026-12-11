@@ -12,7 +12,7 @@ name: pages
 
 services:
   app:
-    image: ghcr.io/juloc/pages:0.2.1
+    image: ghcr.io/juloc/pages:1.0.0-dev.1
     restart: unless-stopped
     environment:
       # the existing database keeps the user it was made with (base 0.4.12)
