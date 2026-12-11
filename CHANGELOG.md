@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.0)
 
+- Added: the image is published as `ghcr.io/juloc/pages` on every version tag (dev tags too), and `store/install.json` lets the docker app's store install the app.
 A new interface and a new Compose layout. Your sites, their files and their addresses stay as they are.
 
 - New: every screen is built on the server and works without script; script only makes it nicer.
