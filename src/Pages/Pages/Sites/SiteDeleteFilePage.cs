@@ -26,6 +26,6 @@ public sealed class SiteDeleteFilePage(DeleteSiteFile delete) : Page
     public override void Define(PageBody page)
     {
         var back = "/sites/" + _id.ToString("D");
-        page.Title("files.delete_title").AddDialog(new Confirm("files.delete_title", "files.delete_text", "path", _path, "common.delete", back + "/delete-file?path=" + Uri.EscapeDataString(_path), back) { IconName = Ic.Trash });
+        page.Title("app.files.delete_title").AddDialog(new Confirm("app.files.delete_title", "app.files.delete_text", "path", _path, "common.delete", back + "/delete-file?path=" + Uri.EscapeDataString(_path), back) { IconName = Ic.Trash });
     }
 }

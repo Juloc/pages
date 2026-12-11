@@ -32,7 +32,7 @@ public sealed class SiteFilePage(ReadSite readSite, ReadSiteFiles readFiles) : P
         public void Write(ref Html h)
         {
             h.Open(Tag.Dl); h.Class("facts"u8);
-            h.Open(Tag.Dt); h.T("files.col.size"); h.Close(Tag.Dt);
+            h.Open(Tag.Dt); h.T("app.files.col.size"); h.Close(Tag.Dt);
             h.Open(Tag.Dd); h.Bytes(file.Bytes); h.Close(Tag.Dd);
             h.Open(Tag.Dt); h.T("files.type"); h.Close(Tag.Dt);
             h.Open(Tag.Dd); h.Open(Tag.Code); h.Text(file.Type); h.Close(Tag.Code); h.Close(Tag.Dd);
@@ -47,7 +47,7 @@ public sealed class SiteFilePage(ReadSite readSite, ReadSiteFiles readFiles) : P
         page.TitleOf(_file.Path).Back(address).Layout("narrow stack");
         var buttons = new List<IComponent>();
         if (_canWrite && ContentTypes.IsText(_file.Type) && _file.Bytes <= ReadSiteText.MaxBytes) buttons.Add(new LinkButton(address + "/edit" + q, "common.edit", ButtonKind.Primary) { IconName = Ic.Edit });
-        buttons.Add(new LinkButton(address + "/download" + q, "files.download", ButtonKind.Outline) { IconName = "download" });
+        buttons.Add(new LinkButton(address + "/download" + q, "app.files.download", ButtonKind.Outline) { IconName = "download" });
         if (_canWrite)
         {
             buttons.Add(new LinkButton(address + "/move" + q, "files.rename", ButtonKind.Outline) { IconName = "folder" });

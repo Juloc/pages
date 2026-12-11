@@ -74,7 +74,7 @@ public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRou
             new El(Tag.Div, new El(Tag.Div, new Badge(RouteWords.PublishedKey(_site), RouteWords.PublishedKind(_site))).Class("cluster"), new El(Tag.P, new T(published ? "sites.published_text" : "sites.draft_text")).Class("muted")).Class("stack").Class("s"),
             new LiveRegion(RouteLive.Region, address + "/route", RouteLive.Stream, new RouteStatus(_site, _route)),
             PublishButtons(address, published)));
-        page.Add(new Card("files.title", FilesBody(address)));
+        page.Add(new Card("app.files.title", FilesBody(address)));
         page.Add(new Card("sites.settings", SettingsBody(address)));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton(address + "/new-file", "files.new", ButtonKind.Primary) { IconName = Ic.Plus }));
     }
@@ -103,14 +103,14 @@ public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRou
         };
         if (_canWrite)
             parts.Add(new El(Tag.Div,
-                new FileDrop(address + "/upload", "files") { Multiple = true, Id = "drop-files", HintKey = "files.drop_hint", SubmitKey = "files.upload" },
+                new FileDrop(address + "/upload", "files") { Multiple = true, Id = "drop-files", HintKey = "app.files.drop_hint", SubmitKey = "app.files.upload" },
                 new FileDrop(address + "/upload", "folder") { Folder = true, Id = "drop-folder", HintKey = "files.drop_hint_folder", SubmitKey = "files.upload_folder" }).Class("drops"));
         Column<SiteFile>[] columns =
         [
             new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, FileAddress(address, f)) },
-            new("files.col.size", static (ref Html h, SiteFile f) => h.Bytes(f.Bytes)) { End = true },
+            new("app.files.col.size", static (ref Html h, SiteFile f) => h.Bytes(f.Bytes)) { End = true },
         ];
-        parts.Add(new Table<SiteFile>(_files, columns, "files.none") { LabelKey = "files.title", Actions = (ref Html h, SiteFile f) => RowActions(ref h, f, address) });
+        parts.Add(new Table<SiteFile>(_files, columns, "files.none") { LabelKey = "app.files.title", Actions = (ref Html h, SiteFile f) => RowActions(ref h, f, address) });
         parts.Add(new Pager(_next is { } next ? address + "?after=" + Uri.EscapeDataString(next) : null));
         return new El(Tag.Div, [.. parts]).Class("stack");
     }
@@ -123,7 +123,7 @@ public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRou
     {
         var q = "?path=" + Uri.EscapeDataString(f.Path);
         if (ContentTypes.IsText(f.Type) && f.Bytes <= ReadSiteText.MaxBytes && _canWrite) FileRowActions.Link(ref h, address + "/edit" + q, "common.edit", Ic.Edit);
-        FileRowActions.Link(ref h, address + "/download" + q, "files.download", "download");
+        FileRowActions.Link(ref h, address + "/download" + q, "app.files.download", "download");
         if (_canWrite)
         {
             FileRowActions.Link(ref h, address + "/move" + q, "files.rename", "folder");
