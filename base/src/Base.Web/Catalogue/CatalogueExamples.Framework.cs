@@ -162,6 +162,22 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Start by script", "A form that is pressed for the person once the page is there (decision 463): the sign-in page of an app linked to the hub, where the hub's button is the only way in. Without script the button waits for a press. A page that must not start again writes the form without the part. Paused here, so this page does not leave.", typeof(AutoStart))]
+    private static IComponent AutoStartExample()
+    {
+        // show
+        return new AutoStart(new Form("/base/catalog", [new Button("catalog.btn.primary", ButtonKind.Primary)])) { Paused = true };
+        // end
+    }
+
+    [Example("Forms", "Secret shown once", "A key or codes that are shown only once (decision 460; the look of the recovery codes): the values in a fixed-width box, Copy (with script) and Download (a plain link to a small text file the server wrote into the address, so it works without script). One value breaks anywhere instead of leaving the box. The page that shows it answers no-store.", typeof(ShownOnceBox))]
+    private static IComponent ShownOnceExample()
+    {
+        // show
+        return new ShownOnceBox(["RK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG"], "recovery-key.txt", "Example app\n2026-12-10\n\nRK-7Q4M-2XWD-9FHC-K3TB-8NVA-6PJE-5LRG\n");
+        // end
+    }
+
     [Example("Forms", "Passkey button", "The button of the passkey ceremony: sign in, add a passkey to the account, or confirm a step instead of typing the password. It is written only where the instance has an address (PasskeySite) and is shown only with script and a browser that has WebAuthn; without them the password way is the page.", typeof(Passkey))]
     private static IComponent PasskeyExample()
     {
@@ -239,6 +255,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Settings under one form", "Several cards under ONE form and no button of their own: the page's action pill saves it (a Button with FormId = SettingsForm.DefaultId). A section may have a note under its card. SettingsForm { Save = true } puts a Save at the end instead.", typeof(SettingsForm), typeof(SettingsSection))]
+    private static IComponent SettingsFormExample()
+    {
+        // show
+        // the page's action pill holds the button that sends the form: it names it, so the form works without script (PAGE-01)
+        return new El(Tag.Div,
+            new SettingsForm(
+                [new SettingsSection("catalog.p7d.set.title", [ProxyFields[0], ProxyFields[1]]) { NoteKey = "catalog.p7d.set.warn_hint" }, new SettingsSection("catalog.p7d.set.title", [ProxyFields[2], ProxyFields[3]])],
+                new Dictionary<string, string>(), FormState.Empty, "/base/catalog"),
+            new ActionBar(null, null, new Button("common.save") { FormId = SettingsForm.DefaultId, IconName = Ic.Check }) { Pill = true }).Class("stack");
+        // end
+    }
+
     [Example("Forms", "Settings groups on one page", "Several cards, each with its own form id (SettingsGroup.Id): the post says which card was sent, so only that card shows what was entered and its failure and the other keeps its own values. Here the first card was sent and has a wrong number.", typeof(SettingsGroup))]
     private static IComponent SettingsGroupsExample()
     {
@@ -295,8 +324,8 @@ internal static partial class CatalogueExamples
         // show
         AppEntry[] apps =
         [
-            new("todo", "Todo", "/icon.svg", "/base/catalog"), new("calendar", "Calendar", "/icon.svg", "/base/catalog"), new("files", "Files", "/icon.svg", "https://files.example/"),
-            new("notes", "School notes", "/icon.svg", "/base/catalog", "school"), new("docker", "Docker", "/icon.svg", "/base/catalog"), new("caddy", "Caddy", "/icon.svg", "/base/catalog"),
+            new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "/base/catalog", Symbol: "calendar"), new("files", "Files", "/icon.svg", "https://files.example/", Symbol: "folder"),
+            new("notes", "School notes", "/icon.svg", "/base/catalog", "school", Symbol: "school"), new("docker", "Docker", "/icon.svg", "/base/catalog", Symbol: "cpu"), new("caddy", "Caddy", "/icon.svg", "/base/catalog", Symbol: "shield"),
         ];
         var desk = DeskState.Empty with { Favourites = ["todo", "calendar"], Folders = [new DeskFolder("System", ["docker", "caddy"])] };
         return new AppGrid(apps, desk, null, "/base/catalog");
@@ -307,7 +336,7 @@ internal static partial class CatalogueExamples
     private static IComponent DeskShellExample()
     {
         // show
-        AppEntry[] apps = [new("todo", "Todo", "/icon.svg", "/base/catalog"), new("calendar", "Calendar", "/icon.svg", "/base/catalog"), new("files", "Files", "/icon.svg", "https://files.example/")];
+        AppEntry[] apps = [new("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check"), new("calendar", "Calendar", "/icon.svg", "/base/catalog", Symbol: "calendar"), new("files", "Files", "/icon.svg", "https://files.example/", Symbol: "folder")];
         var desk = DeskState.Empty with { Pinned = ["todo", "files"], Favourites = ["todo", "calendar"], Windows = [new DeskWindow("todo", "/base/catalog", 0.1, 0.1, 0.5, 0.5, "normal")] };
         return new El(Tag.Div,
             new DeskDock(desk.Dock, [apps[0], apps[2]], "/base/catalog") { Inline = true },
@@ -333,7 +362,7 @@ internal static partial class CatalogueExamples
     private static IComponent ContextMenuExample()
     {
         // show
-        var app = new AppEntry("todo", "Todo", "/icon.svg", "/base/catalog");
+        var app = new AppEntry("todo", "Todo", "/icon.svg", "/base/catalog", Symbol: "check");
         var menu = new Menu("desk.app_menu",
             MenuItem.Link("desk.open", app.Href, Ic.External),
             MenuItem.Separator(),

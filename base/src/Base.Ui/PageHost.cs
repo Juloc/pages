@@ -182,6 +182,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     {
         if (info.NeverFramed) ctx.Items.Remove(Base.Service.SecurityHeaders.FrameKey);
         if (isWidget) ctx.Items[Base.Service.SecurityHeaders.WidgetPageKey] = true;
+        if (info.StyleNonce) ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] = Base.Service.SecurityHeaders.NewStyleNonce();
         Base.Service.SecurityHeaders.Apply(ctx);
     }
 
@@ -210,7 +211,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         // load: all data, before the first byte is written
         var page = (Page)_make(ctx.RequestServices, null);
         page.Begin(_keep);
-        var pc = new PageContext(scope, caller, ctx.Request, ct, memory: resume);
+        var pc = new PageContext(scope, caller, ctx.Request, ct, memory: resume, app: app);
         await page.Load(pc);
         if (pc.StepUp is { } confirm) { SeeOther(ctx, scope, ConfirmAddress(ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent(), confirm, null), t0, t1); return; }
         if (pc.Error is { } failed) { await Plain(ctx, failed, caller); return; }
@@ -243,7 +244,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var t1 = Stopwatch.GetTimestamp();
 
         var page = (PartPage)_make(ctx.RequestServices, null);
-        var pc = new PageContext(scope, caller, ctx.Request, ctx.RequestAborted);
+        var pc = new PageContext(scope, caller, ctx.Request, ctx.RequestAborted, app: app);
         await page.Load(pc);
         if (pc.Error is { } failed) { await FragmentFailed(ctx, failed); return; }
         if (pc.RedirectTo is not null) { await FragmentFailed(ctx, Error.NotFound()); return; }
@@ -318,6 +319,11 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             return;
         }
 
+        // the button of a step is its confirmation (decision 465, AUTH-15): the form names the purpose, and the token of the session is in the FORM (the header of a script does not count) next to the own origin checked above;
+        // only a person's browser session can press, and the framework lets it count only for a service that declares exactly this purpose, in this request
+        if (caller is { Via: Via.Browser } && form.Get(StepUpRule.ButtonField) is { Length: > 0 and <= 60 } pressed && RequestChecks.TokenEquals(form.Get(RequestChecks.TokenField), caller.FormToken))
+            scope.ConfirmByButton(pressed);
+
         await RunPostAsync(ctx, scope, caller, form, null, t0, t1);
     }
 
@@ -359,7 +365,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var ct = ctx.RequestAborted;
         var page = (Page)_make(ctx.RequestServices, null);
         page.Begin(_keep);
-        var pc = new PageContext(scope, caller, request, ct, resumed, resume);
+        var pc = new PageContext(scope, caller, request, ct, resumed, resume, app);
         var result = await page.Post(pc, form);
         if (pc.StepUp is { } confirm)
         {
@@ -401,6 +407,12 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), session, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
                 else if (result.EndSession)
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), "", Cookies.Options(request, TimeSpan.Zero));
+                if (result.DeviceToken is { } device)
+                    ctx.Response.Cookies.Append(Cookies.DeviceName(app, request.IsHttps), device, Cookies.DeviceOptions(request, TimeSpan.FromDays(Cookies.DeviceDays)));
+                if (result.StepToken is { } step)
+                    ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), step, Cookies.StepOptions(request, TimeSpan.FromMinutes(5)));
+                else if (result.ClearStep)
+                    ctx.Response.Cookies.Append(Cookies.StepName(app, request.IsHttps), "", Cookies.StepOptions(request, TimeSpan.Zero));
                 if (result.Hint is { } key && SetFor(ctx, caller).Has(key))
                     ctx.Response.Cookies.Append(Cookies.HintName(app, request.IsHttps), HintCookie.Encode(key, result.HintValues, result.HintAction), Cookies.Options(request, HintAge));
                 if (RequestChecks.IsLocalPath(result.To!)) SeeOther(ctx, scope, result.To!, t0, t1);
@@ -493,21 +505,28 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         else if (caller is not null && shell is not null && body.DesktopFrame is { } desk)
         {
             // the desktop shell (SHELL-03) takes the place of the frame below: a page that names Workspace.Desktop; the page's other children are not written (the desktop is its frame)
+            // the desk shows no heading of its own; the page's title stands for screen readers and a browser without script (PAGE-01, decision 462)
+            if (body.TitleKey is not null || body.TitleText is not null)
+            {
+                b.Open(Tag.H1); b.Class("sr-only"u8); if (body.TitleKey is not null) b.T(body.TitleKey); else b.Text(body.TitleText!); b.Close(Tag.H1);
+            }
             desk.Write(ref b, shell, scope, caller, here);
         }
         else if (caller is not null && shell is not null)
         {
             // the frame of every page of a signed-in person (SHELL-01): it reads nothing, everything it shows came with the caller
             var path = ctx.Request.Path.ToString();
-            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges);
+            ShellFrame.Begin(ref b, shell, scope, caller, path, body.BackHref, body.TitleKey, body.TitleText, body.Badges, body.TopSlot);
             Hint.Of(hint).Write(ref b);
-            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, body.BackHref, body.ActionList).Write(ref b);
+            // under the settings the way back is ONE (UI-RULES B4): the first line of the side menu on a wide screen, the head's link on a phone; never a second arrow beside the title
+            if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, ShellFrame.InSettings(shell, path) ? null : body.BackHref, body.ActionList).Write(ref b);
             b.Open(Tag.Div); b.Class("page"u8); b.Class(body.LayoutClasses);
             // the action bars of the page do not stay in the page: the pill of the frame carries them (a phone: "+" and "⋯"; wide: the floating bar)
             List<ActionBar>? bars = null;
             foreach (var c in body.Children)
             {
                 if (c is ActionBar bar) (bars ??= []).Add(bar);
+                else if (c is SettingsAreas) ShellFrame.AreaList(ref b, shell, scope);
                 else c.Write(ref b);
             }
             b.Close(Tag.Div);
@@ -523,7 +542,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         }
         b.Close(Tag.Body);
         b.Close(Tag.Html);
-        PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, shell?.Installable ?? false, shell?.Look);
+        PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.AppName, set, caller, assets, uses, shell?.Installable ?? false, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string);
         var t3 = Stopwatch.GetTimestamp();
 
         var bytes = head.WrittenCount + content.WrittenCount;
@@ -551,8 +570,9 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     /// </summary>
     private void DesktopAnswer(HttpContext ctx, RequestScope scope, DeskFrame desktop)
     {
+        desktop.Symbols = ctx.RequestServices.GetService<IAppSymbols>();
         ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = desktop.Origins;
-        if (desktop.NeedsSelfFrame) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
+        if (desktop.NeedsSelfFrame || ctx.RequestServices.GetService<DeskFrames>() is { FramesOwnSignIn: true }) ctx.Items[Base.Service.SecurityHeaders.FrameSelfKey] = true;
         Base.Service.SecurityHeaders.Apply(ctx);
         if (scope.Client.Device is null) ctx.Response.Cookies.Append(DeviceMark.CookieName(app, ctx.Request.IsHttps), DeviceMark.New(), DeviceMark.Options(ctx.Request));
     }
