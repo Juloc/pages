@@ -114,4 +114,12 @@ public sealed class RouteWordsTests
             Assert.DoesNotContain("files", text);
         }
     }
+
+    [Theory]
+    [InlineData("text/html", 0, true)]
+    [InlineData("text/css", 2 * 1024 * 1024, true)]
+    [InlineData("text/css", 2 * 1024 * 1024 + 1, false)]
+    [InlineData("image/png", 10, false)]
+    [InlineData("application/octet-stream", 10, false)]
+    public void The_editor_is_offered_for_a_text_type_up_to_two_megabytes(string type, long bytes, bool offered) => Assert.Equal(offered, ReadSiteText.Offers(type, bytes));
 }

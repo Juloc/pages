@@ -32,7 +32,7 @@ public sealed partial class SitePage
 
     private static string Tone(long value, long max) => value * 100 >= max * 95 ? "danger" : value * 100 >= max * 80 ? "warn" : "";
 
-    private bool CanEdit(SiteFile f) => _canWrite && ContentTypes.IsText(f.Type) && f.Bytes <= ReadSiteText.MaxBytes;
+    private bool CanEdit(SiteFile f) => _canWrite && ReadSiteText.Offers(f.Type, f.Bytes);
 
     private void RowActions(ref Html h, SiteFile f, string address)
     {

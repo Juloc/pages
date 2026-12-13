@@ -12,6 +12,9 @@ public sealed class ReadSiteText(SiteStore store, SiteFileStore files) : Service
 {
     public const long MaxBytes = 2L * 1024 * 1024;
 
+    /// <summary>The one rule for "the editor is offered": a text type up to <see cref="MaxBytes"/> (review U-16). The site page and this service both ask it.</summary>
+    public static bool Offers(string contentType, long bytes) => bytes <= MaxBytes && ContentTypes.IsText(contentType);
+
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesRead);
 
     protected override Error? Validate(SitePath input) => SitePaths.Normalize(input.Path) is null ? ReadSiteFile.PathInvalid : null;
@@ -21,7 +24,7 @@ public sealed class ReadSiteText(SiteStore store, SiteFileStore files) : Service
         var clean = SitePaths.Normalize(c.In.Path)!;
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
         if (await files.OpenAsync(c.In.Id, clean, c.Ct) is not { } open) return Error.NotFound();
-        if (open.File.Bytes > MaxBytes || !ContentTypes.IsText(ContentTypes.For(clean))) return Error.Invalid("not_editable", "This file cannot be edited here.");
+        if (!Offers(ContentTypes.For(clean), open.File.Bytes)) return Error.Invalid("not_editable", "This file cannot be edited here.");
         return new SiteText(clean, await File.ReadAllTextAsync(open.FullPath, c.Ct));
     }
 }
