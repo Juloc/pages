@@ -5,7 +5,7 @@ using Npgsql;
 namespace Pages.Sites;
 
 /// <summary>
-/// Brings the folders and the index of the sites back together at start: what a cut connection or a crash may have left. The repair never deletes a file.
+/// Brings the folders and the index of the sites back together at start: what a cut connection or a crash may have left. The repair deletes only a stale <c>.old-*</c> copy whose booked file is intact; every other file is moved, never deleted.
 /// A move cut in two (the booking at one path, the file at another) is healed: a file the index does not know takes over the booking without a file that has
 /// the same SHA-256. Every other file the index does not know, <c>.upload-*</c> leftovers and folders that are no site's are moved into the quarantine folder
 /// (<see cref="SiteFolders.Quarantine"/>, never served), where a person can take them back. Index rows without a file are dropped.
@@ -17,7 +17,10 @@ public static class SiteRepair
         /// <summary>A <c>.old-*</c> file (the old content of an overwrite that did not finish) and the booked path it goes back to.</summary>
         public List<(string From, string To)> RestoreFiles { get; } = [];
 
-        public bool Empty => RestoreFiles.Count == 0 && HealRows.Count == 0 && QuarantineFiles.Count == 0 && DeleteRows.Count == 0 && QuarantineFolders.Count == 0;
+        /// <summary>Stale <c>.old-*</c> copies whose booked file is intact (the overwrite was committed): removed, nothing else is deleted.</summary>
+        public List<string> DeleteFiles { get; } = [];
+
+        public bool Empty => RestoreFiles.Count == 0 && DeleteFiles.Count == 0 && HealRows.Count == 0 && QuarantineFiles.Count == 0 && DeleteRows.Count == 0 && QuarantineFolders.Count == 0;
     }
 
     /// <summary>
@@ -49,6 +52,13 @@ public static class SiteRepair
                     var rel = Path.GetRelativePath(dir, file).Replace(Path.DirectorySeparatorChar, '/');
                     if (rows.ContainsKey(rel)) continue;
                     var upload = Path.GetFileName(file).StartsWith(".upload-", StringComparison.Ordinal);
+                    // the old copy of an overwrite that placed its new file (the name tells whose): the version that matches the booking stays
+                    if (Path.GetFileName(file).StartsWith(".old-", StringComparison.Ordinal) && OwnerOf(dir, file, rows) is { } owner)
+                    {
+                        var booked = Convert.ToHexString(owner.Sha);
+                        if (Hash(owner.Full) == booked) { plan.DeleteFiles.Add(file); continue; }                 // committed: the new file is the booked one
+                        if (Hash(file) == booked) { plan.RestoreFiles.Add((file, owner.Full)); continue; }        // not committed: the old one is the booked one, the new one goes to the quarantine
+                    }
                     // the old file of an overwrite cut in two (see SiteFileStore.WriteAsync): it goes back to the booked path whose hash it has
                     if (Path.GetFileName(file).StartsWith(".old-", StringComparison.Ordinal) && missing.Count > 0 && missing.TryGetValue(Hash(file), out var wanted) && wanted.Count > 0)
                     {
@@ -71,6 +81,24 @@ public static class SiteRepair
     /// <summary>True when the index holds bookings but none of the sites that have some has its folder (the root is missing, or the files are not restored yet): then nothing is planned, a lost folder must not take the index with it.</summary>
     public static bool NoBookedFolder(string root, IReadOnlyDictionary<Guid, Dictionary<string, byte[]>> index) =>
         index.Any(s => s.Value.Count > 0) && !index.Any(s => s.Value.Count > 0 && Directory.Exists(Path.Combine(root, s.Key.ToString("N"))));
+
+    /// <summary>The tag of an <c>.old-&lt;tag&gt;-*</c> copy: the start of the SHA-256 of the file name it belongs to.</summary>
+    public static string OldTag(string fileName) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fileName)))[..16].ToLowerInvariant();
+
+    // the booked file (same folder, present) an old copy belongs to, by the tag in its name; null for other names
+    private static (string Full, byte[] Sha)? OwnerOf(string dir, string old, Dictionary<string, byte[]> rows)
+    {
+        var name = Path.GetFileName(old);
+        if (name.Length != 5 + 16 + 1 + 32 || name[21] != '-') return null;
+        var tag = name.Substring(5, 16);
+        var folder = Path.GetDirectoryName(old)!;
+        foreach (var (path, sha) in rows.OrderBy(r => r.Key, StringComparer.Ordinal))
+        {
+            var full = Path.Combine(dir, path.Replace('/', Path.DirectorySeparatorChar));
+            if (Path.GetDirectoryName(full) == folder && File.Exists(full) && OldTag(Path.GetFileName(full)) == tag) return (full, sha);
+        }
+        return null;
+    }
 
     private static string Hash(string file)
     {
@@ -104,12 +132,18 @@ public static class SiteRepair
             return 0;
         }, ct);
 
-        foreach (var (from, to) in plan.RestoreFiles) { Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Move(from, to); }
         var shelf = Path.Combine(folders.Quarantine, clock.GetUtcNow().ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6]);
+        foreach (var (from, to) in plan.RestoreFiles)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            if (File.Exists(to)) Shelve(folders.Root, shelf, to, folder: false);   // the new bytes of an overwrite that was never booked
+            File.Move(from, to);
+        }
+        foreach (var f in plan.DeleteFiles) File.Delete(f);
         foreach (var f in plan.QuarantineFiles) Shelve(folders.Root, shelf, f, folder: false);
         foreach (var d in plan.QuarantineFolders) Shelve(folders.Root, shelf, d, folder: true);
-        log.LogWarning("Repair of the sites: {Healed} move(s) cut in two healed, {Restored} old file(s) of an overwrite put back, {Files} file(s) without a booking and {Folders} folder(s) of no site moved to {Shelf}, {Rows} booking(s) without a file dropped",
-            plan.HealRows.Count, plan.RestoreFiles.Count, plan.QuarantineFiles.Count, plan.QuarantineFolders.Count, plan.QuarantineFiles.Count + plan.QuarantineFolders.Count > 0 ? shelf : "-", plan.DeleteRows.Count);
+        log.LogWarning("Repair of the sites: {Healed} move(s) cut in two healed, {Restored} old file(s) of an overwrite put back, {Dropped} stale old copy(ies) removed, {Files} file(s) without a booking and {Folders} folder(s) of no site moved to {Shelf}, {Rows} booking(s) without a file dropped",
+            plan.HealRows.Count, plan.RestoreFiles.Count, plan.DeleteFiles.Count, plan.QuarantineFiles.Count, plan.QuarantineFolders.Count, plan.QuarantineFiles.Count + plan.QuarantineFolders.Count > 0 ? shelf : "-", plan.DeleteRows.Count);
     }
 
     // keeps the place under the sites' root (<site id>/<path>), so a person sees where a file came from
