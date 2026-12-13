@@ -136,12 +136,14 @@ It brings `route_want` and the proxy's state together, idempotently, so a crash 
 
 ### What the page shows (chip and one line, German and English, all through `t()`)
 
+The publishing card starts with one state line: "Entwurf, nur du siehst sie." or "Online unter <address>" (a link). The chip and line below show only when the proxy app is set up and the route of a published site is not active, or a removal is still waiting (owner's choice, 2026-12-13); without the proxy app the hand instruction sits in a closed fold. The site list shows one badge: Entwurf, Online, Online, Route kommt (asked, cert_pending) or Online, Route fehlt (none, refused, removing; only with the proxy app).
+
 | State | Chip | Line |
 |---|---|---|
-| `none` (no client, or draft) | No route | published: the hand instruction, as now |
+| `none` (no client, or draft) | No route | published without the proxy app: the hand instruction, in a closed fold |
 | `asked` | Route asked | waiting for the proxy to apply it |
 | `cert_pending` | Certificate pending | the route is live, the certificate is not there yet |
-| `active` | Route active | the site is on the net, with the certificate valid until `notAfter` |
+| `active` | (nothing shown) | the state line says "Online unter <address>" |
 | `removing` | Route being removed | |
 | `refused` | Route refused | the reason, from the table below, and "Ask again" |
 | (client trouble) | Proxy busy / key refused / not reachable | as above; the last known state stays visible |

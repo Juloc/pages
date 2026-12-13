@@ -14,9 +14,9 @@ A trial run of `scripts/migrate-1.0.sh` on a throw-away copy (2026-12-01) worked
 
 | Address | What | Parts of the base |
 |---|---|---|
-| `/` | the sites: name, state chip, route chip, files and size; "Neue Seite" | table (rows as cards on a phone), chips, toolbar |
+| `/` | the sites: name, one state badge (Entwurf / Online / Online, Route kommt / Online, Route fehlt), files and size; "Neue Seite" | table (rows as cards on a phone), chips, toolbar |
 | `/sites/new` | name of a new site | form page |
-| `/sites/{id}` | one site: publishing (state, route state with reason, certificate date, publish / take back, ask again, check now, preview), files (table; row actions edit, download, move, delete), upload, new file, the limits (meter), its switches (`external`, `fallback_index`), rename, delete | table, FileDrop, meter, PostButton, chips, SettingsGroup, LiveRegion |
+| `/sites/{id}` | one site: publishing (one state line; route state with reason, ask again, check now only when the proxy app is set up and something is wrong; publish / take back, preview), files (table; a tap opens the editor or the download, a row menu holds edit, download, move, delete), upload, new file, the limits (meter), its switches (`external`, `fallback_index`), rename, delete | table, FileDrop, meter, PostButton, chips, SettingsGroup, LiveRegion |
 | `/sites/{id}/edit?path=` | the text editor (a textarea, saved by a form post) | form page, `MaxBody` |
 | `/sites/{id}/move?path=` | rename or move a file or folder | form page |
 | `/sites/{id}/download?path=` | a file as a download, never as a page of the app | a page that answers a file (or a raw door) |

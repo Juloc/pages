@@ -51,5 +51,5 @@ public static class RouteWords
     }
 
     /// <summary>Whether the route details show on the site page: only with the proxy app set up, a published site and a route that is not active.</summary>
-    public static bool ShowsDetails(Site site, RouteInfo route, string state) => route.Automatic && site.State == "published" && state != "active";
+    public static bool ShowsDetails(Site site, RouteInfo route, string state) => route.Automatic && ((site.State == "published" && state != "active") || Pending(route));   // a draft whose route is still being removed keeps "Check now"
 }
