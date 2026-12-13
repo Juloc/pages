@@ -62,7 +62,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
 
     private async Task<Guid> MakeSite(string name, string html)
     {
-        var site = Ok(await Run(Svc<CreateSite>(), new SiteRequest(name, null)));
+        var site = Ok(await Run(Svc<CreateSite>(), new SiteRequest(name)));
         Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site.Id, "index.html", new MemoryStream(Encoding.UTF8.GetBytes(html)), null)));
         return site.Id;
     }

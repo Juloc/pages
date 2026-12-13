@@ -6,7 +6,7 @@ namespace Pages.Sites;
 public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 /// <summary>The list of sites: the cursor of the previous page (null for the first) and how many rows.</summary>
 public sealed record SitesQuery(string? After, int Limit);
-public sealed record SiteRequest(string? Name, bool? External, bool? FallbackIndex = null, string? Language = null);
+public sealed record SiteRequest(string? Name, string? Language = null);
 public sealed record SiteUpdate(Guid Id, string? Name, bool? External, bool? FallbackIndex = null);
 public sealed record PreviewLink(string Url);
 public sealed record PreviewAsk(Guid Id, string Scheme);

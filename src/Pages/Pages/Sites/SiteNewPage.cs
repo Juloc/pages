@@ -10,7 +10,7 @@ public sealed class SiteNewPage(CreateSite create) : Page
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(create, new SiteRequest(form.Get("name"), null, null, BrowserLanguage(c)));
+        var result = await c.Run(create, new SiteRequest(form.Get("name"), BrowserLanguage(c)));
         return result.Ok ? PageResult.Redirect("/sites/" + result.Value.Id.ToString("D"), "hint.site_added") : Answer.Of(result.Error!);
     }
 
