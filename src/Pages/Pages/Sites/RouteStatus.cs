@@ -3,7 +3,7 @@ using Base.Ui;
 namespace Pages.Sites;
 
 /// <summary>
-/// What a site page says about the route at the proxy: the state as a chip, the host name, the line that tells what happens, the reason a refusal gave, the certificate date, the proxy's trouble, and the buttons "Ask again" and "Check now".
+/// What a site page says about the route at the proxy: the state in one line, and, when the route is not active, the chip, the line that tells what happens, the reason a refusal gave, the proxy's trouble, and (only with the right to write) the buttons "Ask again" and "Check now".
 /// It is the inside of the page's <see cref="LiveRegion"/> and the answer of <see cref="SiteRoutePart"/> (the same markup, so the region replaces what changed and nothing else). Without script the page shows the state of its load.
 /// </summary>
 public sealed class RouteStatus(Site site, RouteInfo route, bool canWrite) : IComponent
