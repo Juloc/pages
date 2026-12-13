@@ -4,7 +4,7 @@ This is the full text of the rules; `CLAUDE.md` is the short version.
 
 # pages: working rules
 
-An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **2.0.0-dev.3** (the copy in `base/`). The owner's ground rules apply on top (the agent rules; on the owner's machine they load from `~/.claude/CLAUDE.md`).
+An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **2.0.1-dev.9** (the copy in `base/`). The owner's ground rules apply on top (the agent rules; on the owner's machine they load from `~/.claude/CLAUDE.md`).
 
 ## Project rules (this app)
 
