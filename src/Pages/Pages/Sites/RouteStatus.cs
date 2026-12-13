@@ -16,7 +16,7 @@ public sealed class RouteStatus(Site site, RouteInfo route, bool canWrite) : ICo
         h.Open(Tag.Div); h.Class("route"u8);
         StateLine(ref h, published, host);
         if (RouteWords.ShowsDetails(site, route, state)) Details(ref h, state, host);
-        else if (published && host is not null && !route.Automatic) new FoldCard("sites.by_hand_summary", new ByHand(route, host)).Write(ref h);
+        else if (published && host is not null && !route.Automatic) new FoldCard("sites.by_hand_summary", ByHand(route, host)).Write(ref h);
         h.Close(Tag.Div);
     }
 
@@ -76,23 +76,15 @@ public sealed class RouteStatus(Site site, RouteInfo route, bool canWrite) : ICo
         }
     }
 
-    /// <summary>Until the proxy app makes the route: the line to add by hand (host name, and where it has to point), in the base's fold card so it stays closed until opened.</summary>
-    private sealed class ByHand(RouteInfo route, string host) : IComponent
+    /// <summary>Until the proxy app makes the route: the line to add by hand (host name, and where it has to point), in the base's fold card so it stays closed until opened, as the base's <see cref="Notice"/>.</summary>
+    private static IComponent ByHand(RouteInfo route, string host)
     {
-        public void Write(ref Html h)
-        {
-            h.Open(Tag.Div); h.Class("notice"u8); h.Set(Attr.Role, "note");
-            Icon.Write(ref h, Ic.Info);
-            h.Open(Tag.Div); h.Class("notice-text"u8);
-            h.Open(Tag.P); h.T("sites.by_hand"); h.Close(Tag.P);
-            h.Open(Tag.P); h.Open(Tag.Code);
-            if (route.SitesTarget is { } target) h.T("sites.by_hand_target", ("host", host), ("target", target));
-            else h.T("sites.by_hand_route", ("host", host), ("port", route.SitesPort.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            h.Close(Tag.Code); h.Close(Tag.P);
-            if (route.SitesTarget is null) { h.Open(Tag.P); h.T("sites.by_hand_port_hint"); h.Close(Tag.P); }
-            h.Close(Tag.Div);
-            h.Close(Tag.Div);
-        }
+        var line = route.SitesTarget is { } target
+            ? new Say("sites.by_hand_target", ("host", host), ("target", target))
+            : new Say("sites.by_hand_route", ("host", host), ("port", route.SitesPort.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var parts = new List<IComponent> { new El(Tag.P, new T("sites.by_hand")), new El(Tag.P, new El(Tag.Code, line)) };
+        if (route.SitesTarget is null) parts.Add(new El(Tag.P, new T("sites.by_hand_port_hint")));
+        return new Notice("info", [.. parts]);
     }
 
     private void Trouble(ref Html h, string trouble)

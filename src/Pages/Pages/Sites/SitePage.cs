@@ -81,7 +81,7 @@ public sealed partial class SitePage(ReadSite readSite, ReadSiteFiles readFiles,
 
     private IComponent SettingsBody(string address)
     {
-        var facts = new SiteFacts(_site);
+        var facts = new Facts(("sites.created", new Moment(_site.CreatedAt)), ("sites.updated", new Moment(_site.UpdatedAt)));
         if (!_canWrite) return new El(Tag.Div, facts).Class("stack");
         const string id = "site-settings";
         return new El(Tag.Div,
@@ -91,19 +91,5 @@ public sealed partial class SitePage(ReadSite readSite, ReadSiteFiles readFiles,
                 new FormSwitch("fallbackIndex", "sites.fallback", Form, _site.FallbackIndex, "sites.fallback_hint"),
                 new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = id },
             facts).Class("stack");
-    }
-}
-
-/// <summary>When the site was made and last changed.</summary>
-internal sealed class SiteFacts(Site site) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Dl); h.Class("facts"u8);
-        h.Open(Tag.Dt); h.T("sites.created"); h.Close(Tag.Dt);
-        h.Open(Tag.Dd); h.Moment(site.CreatedAt); h.Close(Tag.Dd);
-        h.Open(Tag.Dt); h.T("sites.updated"); h.Close(Tag.Dt);
-        h.Open(Tag.Dd); h.Moment(site.UpdatedAt); h.Close(Tag.Dd);
-        h.Close(Tag.Dl);
     }
 }
