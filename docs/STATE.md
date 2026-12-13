@@ -14,10 +14,8 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step (hand-over 2026-12-13 evening, work moves to the dev VM)
 
-**Branches on GitHub:**
-- `dev`: user-test round 1 and base 2.0.0, full check green (6282595), plus this page.
-- `review/round-2`: round 2 of the owner's choices (a tap on a file opens the editor or the download, other actions in a row menu, the file page gone; one state line "Entwurf, nur du siehst sie." / "Online unter <address>", one badge in the list) and the fixes of the review of 2026-12-13 (`docs/reviews/2026-12-13-FIXES.md`: store, sites, serving, proxy, pages). Quick check green (7bf1cf1); the full check with walkthrough and one gate review were running at hand-over. **Next: run `base/tools/check.sh` on it; if green and the gate review (`docs/reviews/`) has no high finding, merge into `dev`.** Not looked at in a browser yet (C-10): the row menu, the state line, the upload dialog with the count line.
-- The `fix/review-*`, `feat/file-list`, `feat/state-line` branches are merged into `review/round-2`; delete them after it is in `dev`.
+**On `dev` (c041b5b and after):** user-test round 1, base 2.0.0, round 2 of the owner's choices (a tap on a file opens the editor or the download, other actions in a row menu, the file page gone; one state line "Entwurf, nur du siehst sie." / "Online unter <address>", one badge in the list) and the fixes of the review of 2026-12-13 (`docs/reviews/2026-12-13-FIXES.md`). The full check with walkthrough was green on 7bf1cf1; the two gate fixes after it (901aeb1) passed the quick check. **Not looked at in a browser yet (C-10):** the row menu, the state line, the upload dialog with the count line, the proxy card's new line; do it first on the dev VM (375 and 1440, light and dark) and send pictures to the coordinator.
+**Open from the review:** G-2 (low, crash recovery of `.old-*`), G-4 (ask base about generic memories `HostMemory`/`SingleFlight`).
 
 **Waiting for base dev.4** (base chief): `IPersonDeleting` (V-3: clean up a person's sites before the delete), `PageResult.File` (removes the `SiteDownload` stopgap), `ClientInfo.Host` (S-1: refuse a name or host that would lock the app out). With the second base chief: `PostButton` in a new tab (removes the `PreviewButton` stopgap), `FileDrop` that sends on choosing with files and folder in one box (the owner's "one upload box").
 
