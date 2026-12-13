@@ -82,4 +82,18 @@ public sealed class RouteWordsTests
         Assert.DoesNotContain("<form", reader);
         Assert.Contains("name is not free", reader);          // the reason itself stays
     }
+
+    [Theory]
+    [InlineData("de")]
+    [InlineData("en")]
+    public void The_upload_hints_carry_no_noun_that_has_to_agree_with_the_number(string language)
+    {
+        var lines = TextFile(language).ReplaceLineEndings("\n").Split('\n');
+        foreach (var key in new[] { "hint.uploaded = ", "hint.uploaded_replaced = " })
+        {
+            var text = lines.Single(l => l.StartsWith(key, StringComparison.Ordinal));
+            Assert.DoesNotContain("Dateien", text);
+            Assert.DoesNotContain("files", text);
+        }
+    }
 }

@@ -182,6 +182,21 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task A_stopped_upload_names_the_real_reason_and_how_many_files_were_written()
+    {
+        var id = await MakeSite("stop", "<p>x</p>");
+        var small = new byte[] { 1, 2, 3 };
+        // the second of three files is over the limit of a file: the first stays, the third is not tried
+        var stopped = await Upload(id, ("files", "a.txt", small), ("files", "big.bin", new byte[51 * 1024 * 1024]), ("files", "c.txt", small));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stopped.StatusCode);
+        var html = await Text(stopped);
+        Assert.Contains("larger than 50 MB", html);
+        Assert.Contains("Uploaded before it stopped: 1", html);
+        Assert.Contains("big.bin", html);
+        Assert.Equal(new[] { "a.txt", "index.html" }, (await PathsOf(id)).Order().ToArray());
+    }
+
+    [Fact]
     public async Task A_file_is_a_download_and_never_a_page_and_the_editor_keeps_line_breaks_as_LF()
     {
         var id = await MakeSite("dl", "<script>alert(1)</script>");
