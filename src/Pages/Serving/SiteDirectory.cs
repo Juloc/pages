@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Base.Data;
-using Base.Web.Settings;
 using Pages.Sites;
 
 namespace Pages.Serving;
@@ -26,29 +25,29 @@ public interface ISiteDirectory
 /// The directory in the database (the sites port's own pool), with a short memory so a busy site does not ask the database for every request.
 /// Whoever changes a site calls <see cref="Invalidate"/>; an answer that was being looked up while that happened is not kept (the version).
 /// </summary>
-public sealed class SiteDirectory(SitesDb sitesDb, SettingsStore settings, TimeProvider? timeProvider = null) : ISiteDirectory
+public sealed class SiteDirectory(SitesDb sitesDb, TimeProvider? timeProvider = null) : ISiteDirectory
 {
-    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;          // CODE-05
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(5);
     public const int MaxCached = 1000;
 
-    private sealed record Config(DateTimeOffset Until, string? Domain, string? Preview);
+    private sealed record Config(string? Domain, string? Preview);
 
-    private readonly ConcurrentDictionary<string, (DateTimeOffset Until, ServedSite? Site)> _sites = new();
-    private Config? _config;
+    private readonly HostMemory<ServedSite?> _sites = new(timeProvider ?? TimeProvider.System, Ttl, MaxCached);
+    private readonly HostMemory<bool> _appHosts = new(timeProvider ?? TimeProvider.System, Ttl, MaxCached);
+    private readonly SingleFlight<Config> _config = new(timeProvider ?? TimeProvider.System, Ttl);
     private int _version;
 
-    public void Invalidate() { Interlocked.Increment(ref _version); _sites.Clear(); _config = null; }
+    public void Invalidate() { Interlocked.Increment(ref _version); _sites.Clear(); _appHosts.Clear(); _config.Reset(); }
 
-    private async Task<Config> ConfigAsync(CancellationToken ct)
+    private Task<Config> ConfigAsync(CancellationToken ct) => _config.GetAsync(LoadConfigAsync).WaitAsync(ct);
+
+    private async Task<Config> LoadConfigAsync()
     {
-        if (_config is { } c && c.Until > clock.GetUtcNow()) return c;
-        var version = _version;
-        var all = await settings.GetInstanceAsync(ct);
+        var rows = await sitesDb.Data.QueryAsync("select key, value::text from instance_settings where key = any($1)", r => (r.GetString(0), r.GetString(1)),
+            CancellationToken.None, new[] { SitesSettings.Domain, SitesSettings.PreviewHost });
+        var all = rows.ToDictionary(x => x.Item1, x => x.Item2);
         string? Get(string key) => all.TryGetValue(key, out var json) && JsonSerializer.Deserialize<string>(json) is { Length: > 0 } v ? HostNames.Normalize(v) : null;
-        var fresh = new Config(clock.GetUtcNow() + Ttl, Get(SitesSettings.Domain), Get(SitesSettings.PreviewHost));
-        if (version == _version) _config = fresh;
-        return fresh;
+        return new Config(Get(SitesSettings.Domain), Get(SitesSettings.PreviewHost));
     }
 
     public async Task<string?> PreviewHostAsync(CancellationToken ct) => (await ConfigAsync(ct)).Preview;
@@ -59,24 +58,25 @@ public sealed class SiteDirectory(SitesDb sitesDb, SettingsStore settings, TimeP
         // a host that can never be a site is not looked up and not remembered
         var name = host.Length <= 253 && host != config.Preview ? NameOf(host, config.Domain) : null;
         if (name is null) return null;
-        if (_sites.TryGetValue(host, out var hit) && hit.Until > clock.GetUtcNow()) return hit.Site;
+        if (_sites.TryGet(host, out var hit)) return hit;
         var version = _version;
         var site = await sitesDb.Data.FirstAsync(
             "select id, name, external, fallback_index from sites where name = $1 and state = 'published'", r => new ServedSite(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetBoolean(3)), ct, name);
-        if (version == _version)
-        {
-            if (_sites.Count >= MaxCached) _sites.Clear();            // hostile host names cannot fill the memory
-            _sites[host] = (clock.GetUtcNow() + Ttl, site);
-        }
+        if (version == _version) _sites.Put(host, site, miss: site is null);
         return site;
     }
 
-    /// <summary>Whether the host is the preview host or the name of an existing site (published or not): the app's own port refuses those with 421.</summary>
+    /// <summary>Whether the host is the preview host or the name of an existing site (published or not): the app's own port refuses those with 421. The answer is remembered briefly per host.</summary>
     public async Task<bool> IsSiteOrPreviewHostAsync(string host, CancellationToken ct)
     {
         var config = await ConfigAsync(ct);
         if (config.Preview is not null && host == config.Preview) return true;
-        return NameOf(host, config.Domain) is { } name && await sitesDb.Data.ScalarAsync<bool>("select exists (select 1 from sites where name = $1)", ct, name);
+        if (host.Length > 253 || NameOf(host, config.Domain) is not { } name) return false;
+        if (_appHosts.TryGet(host, out var known)) return known;
+        var version = _version;
+        var exists = await sitesDb.Data.ScalarAsync<bool>("select exists (select 1 from sites where name = $1)", ct, name);
+        if (version == _version) _appHosts.Put(host, exists, miss: !exists);
+        return exists;
     }
 
     public Task<FileFacts?> FindFileAsync(Guid siteId, string path, CancellationToken ct) =>
@@ -87,6 +87,7 @@ public sealed class SiteDirectory(SitesDb sitesDb, SettingsStore settings, TimeP
     {
         if (string.IsNullOrEmpty(domain) || !host.EndsWith("." + domain, StringComparison.Ordinal)) return null;
         var label = host[..^(domain.Length + 1)];
-        return label.Length is > 0 and <= SiteNames.MaxLength && !label.Contains('.') ? label : null;
+        // only a label that could be a site name is looked up and remembered (random names with other characters never reach the memory)
+        return label.Length is > 0 and <= SiteNames.MaxLength && SiteNames.Check(label, [], out _) == label ? label : null;
     }
 }
