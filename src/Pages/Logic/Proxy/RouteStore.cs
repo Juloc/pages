@@ -69,6 +69,13 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
     public Task RemovalDoneAsync(string host, CancellationToken ct) => db.ExecAsync("delete from route_removals where host = $1", ct, host);
     public Task RemovalLaterAsync(string host, DateTimeOffset at, CancellationToken ct) => db.ExecAsync("update route_removals set retry_after = $2 where host = $1", ct, host, at);
 
+    public async Task<HeldDeletes> HeldDeletesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var site = await db.ScalarAsync<long>("select count(*) from sites where route_want = 'absent' and route_state <> 'removing'", ct) > 0;
+        var at = await db.QueryAsync("select retry_after from route_removals where retry_after > $1 order by retry_after limit 1", r => r.Time(0), ct, now);
+        return new HeldDeletes(site, at.Count > 0 ? at[0] : null);
+    }
+
     // a state the proxy might add one day is shown as "asked" until this app knows it (the check constraint would refuse it)
     private static string KnownState(string s) => s is "asked" or "cert_pending" or "active" or "refused" or "removing" ? s : "asked";
 

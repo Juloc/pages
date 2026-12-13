@@ -66,6 +66,8 @@ public sealed class MemoryRouteStore : IRouteStore
     public Task FinishRemovalAsync(Guid id, CancellationToken ct) { var s = By(id); if (s.Want != "present") (s.State, s.Want, s.Note, s.Since) = ("none", "none", null, null); return Task.CompletedTask; }
     public Task RemovalDoneAsync(string host, CancellationToken ct) { Removals.Remove(host); return Task.CompletedTask; }
     public Task RemovalLaterAsync(string host, DateTimeOffset at, CancellationToken ct) { Removals[host] = at; return Task.CompletedTask; }
+    public Task<HeldDeletes> HeldDeletesAsync(DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult(new HeldDeletes(Sites.Any(s => s.Want == "absent" && s.State != "removing"), Removals.Values.Where(v => v > now).Min()));
 }
 
 /// <summary>The job's logic against the stand-in and a clock that only moves when told to: no real waiting.</summary>
@@ -294,6 +296,35 @@ public sealed class RouteEngineTests
         await Run(TimeSpan.FromMinutes(3));
         Assert.Equal(2, _proxy.Count("DELETE"));
         Assert.Empty(_store.Removals);
+    }
+
+    [Fact]
+    public async Task A_held_delete_wakes_the_job_when_the_limit_ends_and_does_not_wait_for_the_slow_poll()
+    {
+        _store.Removals["old.example.com"] = null;                                   // no site tracked: the poll would be idle (10 minutes)
+        _proxy.DeleteLimit = 60;
+        await _engine.StepAsync(CancellationToken.None);                 // the delete is answered 429
+        Assert.Equal(1, _proxy.Count("DELETE"));
+        var wait = await _engine.StepAsync(CancellationToken.None);
+        Assert.True(wait > TimeSpan.Zero && wait <= TimeSpan.FromSeconds(60), wait.ToString());
+        _proxy.DeleteLimit = null;
+        await Run(TimeSpan.FromSeconds(61));
+        Assert.Equal(2, _proxy.Count("DELETE"));
+        Assert.Empty(_store.Removals);
+    }
+
+    [Fact]
+    public async Task A_taken_back_site_with_a_held_delete_is_woken_too()
+    {
+        var blog = _store.Ask("blog");
+        await Run(TimeSpan.FromSeconds(10));
+        _store.Unpublish("blog");
+        _proxy.DeleteLimit = 60;
+        await Run(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, _proxy.Count("DELETE"));
+        _proxy.DeleteLimit = null;
+        await Run(TimeSpan.FromSeconds(70));
+        Assert.Equal(2, _proxy.Count("DELETE"));
     }
 
     [Fact]

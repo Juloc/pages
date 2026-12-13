@@ -31,7 +31,11 @@ public interface IRouteStore
     Task FinishRemovalAsync(Guid siteId, CancellationToken ct);
     Task RemovalDoneAsync(string host, CancellationToken ct);
     Task RemovalLaterAsync(string host, DateTimeOffset at, CancellationToken ct);
+    /// <summary>What waits for a delete: whether a taken-back site holds one, and the earliest <c>retry_after</c> after <paramref name="now"/> of a queued removal (null: none).</summary>
+    Task<HeldDeletes> HeldDeletesAsync(DateTimeOffset now, CancellationToken ct);
 }
+
+public readonly record struct HeldDeletes(bool SiteDelete, DateTimeOffset? RemovalRetryAt);
 
 /// <summary>
 /// Brings what the owner wants (<c>route_want</c>) and what the proxy has together, one call at a time, idempotently: nothing is queued in memory, so a restart or a
@@ -63,7 +67,17 @@ public sealed class RouteEngine(IRouteStore store, IProxyClient client, IProxyCo
             _budget.Record(true, now);
             return await ChangeAsync(work, now, ct);
         }
-        return await PollAsync(now, ct);
+        return await WakeForDeletesAsync(await PollAsync(now, ct), now, ct);
+    }
+
+    /// <summary>A held delete (the daily limit) must not wait for the slow poll: the step comes back when the delete may go on.</summary>
+    private async Task<TimeSpan> WakeForDeletesAsync(TimeSpan wait, DateTimeOffset now, CancellationToken ct)
+    {
+        if (wait <= TimeSpan.Zero) return wait;
+        var held = await store.HeldDeletesAsync(now, ct);
+        DateTimeOffset? at = held.RemovalRetryAt;
+        if (held.SiteDelete && _deleteBlockedUntil > now && (at is null || _deleteBlockedUntil < at)) at = _deleteBlockedUntil;
+        return at is { } when && when - now is var d && d < wait ? (d > TimeSpan.Zero ? d : TimeSpan.Zero) : wait;
     }
 
     private async Task<TimeSpan> ChangeAsync(RouteWork work, DateTimeOffset now, CancellationToken ct)
