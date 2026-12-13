@@ -45,8 +45,9 @@ public sealed class ProxySettingsStore(SettingsStore store, SecretBox box) : IPr
         return new ProxyConfig(Text(all, UrlKey) is { Length: > 0 } u ? u : null, key, all.TryGetValue(EnabledKey, out var on) && on == "true");
     }
 
-    public async Task SaveAsync(string? url, string? newKey, bool enabled, CancellationToken ct = default)
+    public async Task SaveAsync(string? url, string? newKey, bool enabled, CancellationToken ct = default, bool dropKey = false)
     {
+        if (dropKey) await store.DeleteInstanceAsync(KeyKey, ct);
         if (url is null) await store.DeleteInstanceAsync(UrlKey, ct); else await store.SetInstanceAsync(UrlKey, JsonSerializer.Serialize(url), ct);
         if (newKey is not null) await store.SetInstanceAsync(KeyKey, JsonSerializer.Serialize(Convert.ToBase64String(box.Encrypt(newKey, KeyOwner))), ct);
         await store.SetInstanceAsync(EnabledKey, JsonSerializer.Serialize(enabled), ct);
@@ -56,6 +57,14 @@ public sealed class ProxySettingsStore(SettingsStore store, SecretBox box) : IPr
 /// <summary>What an address of the proxy app's door may look like, and what a key looks like.</summary>
 public static class ProxyUrl
 {
+    /// <summary>Whether two normalized addresses reach the same server: same scheme, host and port (the path may differ). A missing address is a different place.</summary>
+    public static bool SameServer(string? a, string? b)
+    {
+        if (a is null || b is null) return a is null && b is null;
+        return Uri.TryCreate(a, UriKind.Absolute, out var x) && Uri.TryCreate(b, UriKind.Absolute, out var y)
+            && x.Scheme == y.Scheme && string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase) && x.Port == y.Port;
+    }
+
     /// <summary>http or https only, no user info, query or fragment. A path is kept (the door is <c>/api/apps/v1</c>), a trailing slash goes. Null when not valid.</summary>
     public static string? Normalize(string? input)
     {

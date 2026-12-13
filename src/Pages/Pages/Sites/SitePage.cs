@@ -4,7 +4,7 @@ using Base.Ui;
 namespace Pages.Sites;
 
 /// <summary>
-/// One site (<c>/sites/{id}</c>): publishing (state, the route at the proxy as a live region, publish or take back, preview), the files (a table with the quiet actions of a row, the upload with <see cref="FileDrop"/> for files and for a folder, a new file,
+/// One site (<c>/sites/{id}</c>): publishing (state, the route at the proxy as a live region, publish or take back, preview), the files (a table whose rows open the editor or the download and hold the other actions in one menu, the upload with <see cref="FileDrop"/> for files and for a folder, a new file,
 /// the limits as meters), and the switches of the site. The buttons are small forms that post to this page with <c>do</c> saying which (publish, unpublish, ask, check, settings); rename, delete, upload and preview are pages of their own.
 /// Three service calls (the site, its files, its route); the files and the route are <c>Execute</c> services around the old stores, which keep their own connections, so the budget names the trips (docs/DECISIONS.md).
 /// </summary>
@@ -20,6 +20,7 @@ public sealed partial class SitePage(ReadSite readSite, ReadSiteFiles readFiles,
     private List<SiteFile> _files = [];
     private string? _next;
     private bool _canWrite;
+    private string _after = "";
 
     public override async ValueTask Load(PageContext c)
     {
@@ -33,10 +34,13 @@ public sealed partial class SitePage(ReadSite readSite, ReadSiteFiles readFiles,
         if (!route.Ok) { c.Fail(route.Error!); return; }
         (_site, _route) = (site.Value, route.Value);
         // the table shows one page of the list by the path of the last row (the list is the site's own, at most 2000 rows, in the order of the database)
-        var start = 0;
-        if (c.Query("after") is { Length: > 0 } after) for (var i = 0; i < files.Value.Count; i++) if (string.Equals(files.Value[i].Path, after, StringComparison.Ordinal)) { start = i + 1; break; }
-        _files = [.. files.Value.Skip(start).Take(FilesPerPage)];
-        _next = start + FilesPerPage < files.Value.Count ? _files[^1].Path : null;
+        // sorted here by ordinal compare (the collation of the database is not ours to rely on), and the page starts at the first path after `after`, so a path that is gone still shows the right page (review U-3)
+        _after = SiteBack.After(c);
+        var all = files.Value.OrderBy(f => f.Path, StringComparer.Ordinal).ToList();
+        var start = _after.Length == 0 ? 0 : all.FindIndex(f => string.CompareOrdinal(f.Path, _after) > 0);
+        if (start < 0) start = all.Count;
+        _files = [.. all.Skip(start).Take(FilesPerPage)];
+        _next = start + FilesPerPage < all.Count ? _files[^1].Path : null;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -77,7 +81,7 @@ public sealed partial class SitePage(ReadSite readSite, ReadSiteFiles readFiles,
 
     private IComponent SettingsBody(string address)
     {
-        var facts = new SiteFacts(_site);
+        var facts = new Facts(("sites.created", new Moment(_site.CreatedAt)), ("sites.updated", new Moment(_site.UpdatedAt)));
         if (!_canWrite) return new El(Tag.Div, facts).Class("stack");
         const string id = "site-settings";
         return new El(Tag.Div,
@@ -87,19 +91,5 @@ public sealed partial class SitePage(ReadSite readSite, ReadSiteFiles readFiles,
                 new FormSwitch("fallbackIndex", "sites.fallback", Form, _site.FallbackIndex, "sites.fallback_hint"),
                 new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = id },
             facts).Class("stack");
-    }
-}
-
-/// <summary>When the site was made and last changed.</summary>
-internal sealed class SiteFacts(Site site) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Dl); h.Class("facts"u8);
-        h.Open(Tag.Dt); h.T("sites.created"); h.Close(Tag.Dt);
-        h.Open(Tag.Dd); h.Moment(site.CreatedAt); h.Close(Tag.Dd);
-        h.Open(Tag.Dt); h.T("sites.updated"); h.Close(Tag.Dt);
-        h.Open(Tag.Dd); h.Moment(site.UpdatedAt); h.Close(Tag.Dd);
-        h.Close(Tag.Dl);
     }
 }

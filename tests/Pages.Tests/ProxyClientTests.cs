@@ -18,20 +18,17 @@ public sealed class ProxyClientTests
         var put = await Client.PutAsync("blog.example.com", Ct);
         Assert.Equal("asked", put.Value!.State);
         Assert.Equal("asked", (await Client.PutAsync("blog.example.com", Ct)).Value!.State);              // the same ask again: the same answer
-        Assert.Equal("asked", (await Client.GetAsync("blog.example.com", Ct)).Value!.State);
         Assert.Single((await Client.ListAsync(Ct)).Value!);
         var grant = (await Client.GrantAsync(Ct)).Value!;
         Assert.Equal(("Pages", 5, 1), (grant.Label, grant.Max, grant.Used));
         Assert.Equal("removing", (await Client.DeleteAsync("blog.example.com", Ct)).Value!.State);
-        Assert.Equal(ProxyOutcome.Ok, (await Client.GetAsync("nothing.example.com", Ct)).Outcome);
-        Assert.Null((await Client.GetAsync("nothing.example.com", Ct)).Value);                            // 404: not ours or gone
         Assert.Null((await Client.DeleteAsync("nothing.example.com", Ct)).Value);                         // 204
 
         var seen = _proxy.Requests.Select(r => $"{r.Method} {r.Path}").ToArray();
         Assert.Equal(new[]
         {
-            "PUT /api/apps/v1/routes/blog.example.com", "PUT /api/apps/v1/routes/blog.example.com", "GET /api/apps/v1/routes/blog.example.com", "GET /api/apps/v1/routes",
-            "GET /api/apps/v1/grant", "DELETE /api/apps/v1/routes/blog.example.com", "GET /api/apps/v1/routes/nothing.example.com", "GET /api/apps/v1/routes/nothing.example.com",
+            "PUT /api/apps/v1/routes/blog.example.com", "PUT /api/apps/v1/routes/blog.example.com", "GET /api/apps/v1/routes",
+            "GET /api/apps/v1/grant", "DELETE /api/apps/v1/routes/blog.example.com",
             "DELETE /api/apps/v1/routes/nothing.example.com",
         }, seen);
         Assert.All(_proxy.Requests, r => Assert.Equal("Bearer " + FakeProxy.Key, r.Authorization));
@@ -65,10 +62,18 @@ public sealed class ProxyClientTests
     }
 
     [Fact]
-    public async Task An_answer_larger_than_64_KB_is_not_read()
+    public async Task A_list_of_100_KB_is_read_and_one_over_the_list_cap_is_told_apart_from_unreachable()
     {
-        _proxy.Always = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[" + new string(' ', HttpProxyClient.MaxBody) + "]") };
-        Assert.Equal(ProxyOutcome.Unreachable, (await Client.ListAsync(Ct)).Outcome);
+        var pad = new string(' ', 100 * 1024);
+        _proxy.Always = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[" + pad + "]") };
+        var big = await Client.ListAsync(Ct);
+        Assert.Equal(ProxyOutcome.Ok, big.Outcome);
+        Assert.Empty(big.Value!);
+        _proxy.Always = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[" + new string(' ', HttpProxyClient.MaxListBody) + "]") };
+        Assert.Equal(ProxyOutcome.TooLarge, (await Client.ListAsync(Ct)).Outcome);
+        // the other calls keep 64 KB
+        _proxy.Always = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{" + new string(' ', HttpProxyClient.MaxBody) + "}") };
+        Assert.Equal(ProxyOutcome.TooLarge, (await Client.PutAsync("a.example.com", Ct)).Outcome);
     }
 
     [Fact]

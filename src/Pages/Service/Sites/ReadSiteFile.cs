@@ -23,6 +23,6 @@ public sealed class ReadSiteFile(SiteStore store, SiteFileStore files) : Service
     {
         var clean = SitePaths.Normalize(c.In.Path)!;
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        return await files.OpenAsync(c.In.Id, clean, c.Ct) is { } open ? new SiteFileOpen(open.FullPath, open.File) : Error.NotFound();
+        return await files.OpenAsync(c.UserId, c.In.Id, clean, c.Ct) is { } open ? new SiteFileOpen(open.FullPath, open.File) : Error.NotFound();
     }
 }

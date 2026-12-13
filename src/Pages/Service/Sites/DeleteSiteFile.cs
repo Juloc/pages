@@ -18,7 +18,7 @@ public sealed class DeleteSiteFile(SiteStore store, SiteFileStore files) : Servi
     {
         var clean = SitePaths.Normalize(c.In.Path)!;
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        if (!await files.DeleteAsync(c.In.Id, clean, c.Ct)) return Error.NotFound();
+        if (!await files.DeleteAsync(c.UserId, c.In.Id, clean, c.Ct)) return Error.NotFound();
         c.Wrote();
         return new None();
     }

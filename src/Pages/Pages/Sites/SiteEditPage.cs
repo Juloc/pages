@@ -12,11 +12,13 @@ public sealed class SiteEditPage(ReadSiteText read, WriteSiteFile write) : Page
     private string _path = "";
     private string _text = "";
     private Guid _id;
+    private string _after = "";
 
     public override async ValueTask Load(PageContext c)
     {
         _id = c.RouteGuid("id") ?? Guid.Empty;
         _path = c.Query("path") ?? "";
+        _after = SiteBack.After(c);
         var result = await c.Run(read, new SitePath(_id, _path));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         (_path, _text) = (result.Value.Path, result.Value.Text);
@@ -27,20 +29,21 @@ public sealed class SiteEditPage(ReadSiteText read, WriteSiteFile write) : Page
         var id = c.RouteGuid("id") ?? Guid.Empty;
         var bytes = System.Text.Encoding.UTF8.GetBytes(form.Get("text").Replace("\r\n", "\n"));
         var result = await c.Run(write, new SiteFileWrite(id, c.Query("path"), new MemoryStream(bytes), bytes.Length));
-        return result.Ok ? PageResult.Redirect("/sites/" + id.ToString("D"), "hint.file_saved") : Answer.Of(result.Error!);
+        return result.Ok ? PageResult.Redirect(SiteBack.To(id, SiteBack.After(c)), "hint.file_saved") : Answer.Of(result.Error!);
     }
 
     public override void Define(PageBody page)
     {
         var address = "/sites/" + _id.ToString("D");
+        var back = SiteBack.To(_id, _after);
         const string id = "editor-form";
-        page.TitleOf(_path).Back(address);
+        page.TitleOf(_path).Back(back);
         // the heading names the file in every size: "index.html bearbeiten" (P-08)
         page.Add(new El(Tag.H2, new Say("files.edit_title", ("path", _path))));
-        page.Add(new Form(address + "/edit?path=" + Uri.EscapeDataString(_path),
+        page.Add(new Form(address + "/edit?path=" + Uri.EscapeDataString(_path) + SiteBack.Extra(_after),
             new FormControl("text", "files.field.text", Form, ControlKind.Multiline, maxLength: (int)ReadSiteText.MaxBytes, start: _text).LabelHidden("files.editor_empty").Raw(),
             new El(Tag.Div,
-                new LinkButton(address, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X },
+                new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X },
                 new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = id });
     }
 }

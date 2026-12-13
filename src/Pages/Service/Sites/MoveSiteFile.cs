@@ -18,7 +18,7 @@ public sealed class MoveSiteFile(SiteStore store, SiteFileStore files) : Service
     {
         var (from, to) = (SitePaths.Normalize(c.In.From)!, SitePaths.Normalize(c.In.To)!);
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        var moved = await files.MoveAsync(c.In.Id, from, to, c.Ct);
+        var moved = await files.MoveAsync(c.UserId, c.In.Id, from, to, c.Ct);
         if (!moved.Ok) return moved.Error!;
         c.Wrote();
         return new None();

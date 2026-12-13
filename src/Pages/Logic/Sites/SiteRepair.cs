@@ -14,7 +14,10 @@ public static class SiteRepair
 {
     public sealed record Plan(List<(Guid Site, string From, string To)> HealRows, List<string> QuarantineFiles, List<(Guid Site, string Path)> DeleteRows, List<string> QuarantineFolders)
     {
-        public bool Empty => HealRows.Count == 0 && QuarantineFiles.Count == 0 && DeleteRows.Count == 0 && QuarantineFolders.Count == 0;
+        /// <summary>A <c>.old-*</c> file (the old content of an overwrite that did not finish) and the booked path it goes back to.</summary>
+        public List<(string From, string To)> RestoreFiles { get; } = [];
+
+        public bool Empty => RestoreFiles.Count == 0 && HealRows.Count == 0 && QuarantineFiles.Count == 0 && DeleteRows.Count == 0 && QuarantineFolders.Count == 0;
     }
 
     /// <summary>
@@ -24,6 +27,7 @@ public static class SiteRepair
     public static Plan Make(string root, IReadOnlyDictionary<Guid, Dictionary<string, byte[]>> index)
     {
         var plan = new Plan([], [], [], []);
+        if (NoBookedFolder(root, index)) return plan;
         var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
         var known = new HashSet<Guid>();
         if (Directory.Exists(root))
@@ -45,6 +49,12 @@ public static class SiteRepair
                     var rel = Path.GetRelativePath(dir, file).Replace(Path.DirectorySeparatorChar, '/');
                     if (rows.ContainsKey(rel)) continue;
                     var upload = Path.GetFileName(file).StartsWith(".upload-", StringComparison.Ordinal);
+                    // the old file of an overwrite cut in two (see SiteFileStore.WriteAsync): it goes back to the booked path whose hash it has
+                    if (Path.GetFileName(file).StartsWith(".old-", StringComparison.Ordinal) && missing.Count > 0 && missing.TryGetValue(Hash(file), out var wanted) && wanted.Count > 0)
+                    {
+                        plan.RestoreFiles.Add((file, Path.Combine(dir, wanted.Dequeue().Replace('/', Path.DirectorySeparatorChar))));
+                        continue;
+                    }
                     // same content as a booking without a file: the other half of a move; equal hashes are equal content, so any of them may take it
                     if (!upload && missing.Count > 0 && SitePaths.Normalize(rel) == rel && missing.TryGetValue(Hash(file), out var owners) && owners.Count > 0)
                         plan.HealRows.Add((id, owners.Dequeue(), rel));
@@ -57,6 +67,10 @@ public static class SiteRepair
                 foreach (var path in rows.Keys.Order(StringComparer.Ordinal)) plan.DeleteRows.Add((id, path));
         return plan;
     }
+
+    /// <summary>True when the index holds bookings but none of the sites that have some has its folder (the root is missing, or the files are not restored yet): then nothing is planned, a lost folder must not take the index with it.</summary>
+    public static bool NoBookedFolder(string root, IReadOnlyDictionary<Guid, Dictionary<string, byte[]>> index) =>
+        index.Any(s => s.Value.Count > 0) && !index.Any(s => s.Value.Count > 0 && Directory.Exists(Path.Combine(root, s.Key.ToString("N"))));
 
     private static string Hash(string file)
     {
@@ -72,6 +86,11 @@ public static class SiteRepair
         foreach (var (site, path, sha) in await db.QueryAsync("select site_id, path, sha256 from site_files", r => (r.GetGuid(0), r.GetString(1), (byte[])r[2]), ct))
             index[site][path] = sha;
 
+        if (NoBookedFolder(folders.Root, index))
+        {
+            log.LogError("Repair of the sites skipped: the index holds bookings but no booked site has a folder under {Root}; nothing was changed", folders.Root);
+            return;
+        }
         var plan = Make(folders.Root, index);
         if (plan.Empty) return;
 
@@ -85,11 +104,12 @@ public static class SiteRepair
             return 0;
         }, ct);
 
+        foreach (var (from, to) in plan.RestoreFiles) { Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Move(from, to); }
         var shelf = Path.Combine(folders.Quarantine, clock.GetUtcNow().ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6]);
         foreach (var f in plan.QuarantineFiles) Shelve(folders.Root, shelf, f, folder: false);
         foreach (var d in plan.QuarantineFolders) Shelve(folders.Root, shelf, d, folder: true);
-        log.LogWarning("Repair of the sites: {Healed} move(s) cut in two healed, {Files} file(s) without a booking and {Folders} folder(s) of no site moved to {Shelf}, {Rows} booking(s) without a file dropped",
-            plan.HealRows.Count, plan.QuarantineFiles.Count, plan.QuarantineFolders.Count, plan.QuarantineFiles.Count + plan.QuarantineFolders.Count > 0 ? shelf : "-", plan.DeleteRows.Count);
+        log.LogWarning("Repair of the sites: {Healed} move(s) cut in two healed, {Restored} old file(s) of an overwrite put back, {Files} file(s) without a booking and {Folders} folder(s) of no site moved to {Shelf}, {Rows} booking(s) without a file dropped",
+            plan.HealRows.Count, plan.RestoreFiles.Count, plan.QuarantineFiles.Count, plan.QuarantineFolders.Count, plan.QuarantineFiles.Count + plan.QuarantineFolders.Count > 0 ? shelf : "-", plan.DeleteRows.Count);
     }
 
     // keeps the place under the sites' root (<site id>/<path>), so a person sees where a file came from

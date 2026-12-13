@@ -76,9 +76,27 @@ public sealed class SiteRepairTests : IDisposable
     {
         var gone = Guid.NewGuid(); Put(gone, "index.html");
         var nofolder = Guid.NewGuid();
-        var plan = SiteRepair.Make(_root, Index(nofolder, "index.html"));
+        var healthy = Guid.NewGuid(); Put(healthy, "index.html");   // beside a healthy site: the guard of a missing root does not apply
+        var index = Index(nofolder, "index.html"); index[healthy] = new() { ["index.html"] = Sha("x") };
+        var plan = SiteRepair.Make(_root, index);
         Assert.Equal([Path.Combine(_root, gone.ToString("N"))], plan.QuarantineFolders);
         Assert.Equal([(nofolder, "index.html")], plan.DeleteRows);
+    }
+
+    [Fact]
+    public void A_missing_root_with_bookings_plans_nothing()
+    {
+        var a = Guid.NewGuid();
+        var plan = SiteRepair.Make(Path.Combine(_root, "not-there"), Index(a, "index.html"));
+        Assert.True(plan.Empty);
+    }
+
+    [Fact]
+    public void A_root_without_any_of_the_booked_folders_plans_nothing()
+    {
+        var gone = Guid.NewGuid(); Put(gone, "index.html");
+        var plan = SiteRepair.Make(_root, Index(Guid.NewGuid(), "index.html"));
+        Assert.True(plan.Empty);
     }
 
     [Fact]

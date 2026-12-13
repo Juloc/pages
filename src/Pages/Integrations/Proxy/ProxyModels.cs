@@ -9,7 +9,8 @@ public sealed record ProxyRoute(string Host, bool Protected, string State, strin
 /// <summary>The public part of this app's grant at the proxy.</summary>
 public sealed record ProxyGrant(string Name, string Label, string Mode, string[] Domains, string[] Patterns, bool AnyName, int Max, int Used, int NewNamesPerDay, bool Enabled);
 
-public enum ProxyOutcome { Ok, Unauthorized, RateLimited, Unreachable, Invalid }
+/// <summary><c>TooLarge</c>: the proxy answered, but with a body over the cap of that call (not a sign that it is down).</summary>
+public enum ProxyOutcome { Ok, Unauthorized, RateLimited, Unreachable, Invalid, TooLarge }
 
 /// <summary>
 /// The answer of one call: a value, or one of the four kinds of trouble. A refusal of the proxy is an ordinary value (state <c>refused</c>), not trouble.
@@ -26,8 +27,6 @@ public interface IProxyClient
 {
     /// <summary>Asks for the host, public (this app's grant is public; <c>protected</c> is always false). Idempotent.</summary>
     Task<ProxyReply<ProxyRoute?>> PutAsync(string host, CancellationToken ct);
-    /// <summary>One host: null when it is not this app's or is gone (404).</summary>
-    Task<ProxyReply<ProxyRoute?>> GetAsync(string host, CancellationToken ct);
     /// <summary>Every route this app holds, in one request.</summary>
     Task<ProxyReply<IReadOnlyList<ProxyRoute>>> ListAsync(CancellationToken ct);
     /// <summary>Removes the host: the route with state <c>removing</c> (202), or null when it was already gone (204, 404).</summary>

@@ -14,6 +14,7 @@ public sealed class SiteMoveTests : IAsyncLifetime
 {
     private AppKit _kit = null!;
     private Guid _site;
+    private Guid _user;
 
     private T Svc<T>() where T : notnull => _kit.App.Services.GetRequiredService<T>();
     private SiteFolders Folders => Svc<SiteFolders>();
@@ -24,6 +25,7 @@ public sealed class SiteMoveTests : IAsyncLifetime
     {
         _kit = await AppKit.StartAsync(background: false);
         var (person, _) = await _kit.AddPersonAsync("mover", "admin");
+        _user = person;
         _site = (await Svc<SiteStore>().CreateAsync(person, "move-test")).Value!.Id;
     }
 
@@ -32,7 +34,7 @@ public sealed class SiteMoveTests : IAsyncLifetime
     private async Task Put(string path, string text)
     {
         using var body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
-        Assert.True((await Svc<SiteFileStore>().WriteAsync(_site, path, body, body.Length)).Ok);
+        Assert.True((await Svc<SiteFileStore>().WriteAsync(_user, _site, path, body, body.Length)).Ok);
     }
 
     private Task<List<string>> Booked() => Db.QueryAsync("select path from site_files where site_id = $1 order by path", r => r.GetString(0), default, _site);
@@ -49,7 +51,7 @@ public sealed class SiteMoveTests : IAsyncLifetime
     public async Task A_move_moves_the_booking_and_the_file()
     {
         await Put("a.html", "hello");
-        Assert.True((await Svc<SiteFileStore>().MoveAsync(_site, "a.html", "b/c.html")).Ok);
+        Assert.True((await Svc<SiteFileStore>().MoveAsync(_user, _site, "a.html", "b/c.html")).Ok);
         Assert.Equal(["b/c.html", "index.html"], await Booked());
         Assert.Equal("hello", File.ReadAllText(Disk("b/c.html")));
         Assert.False(File.Exists(Disk("a.html")));
@@ -60,9 +62,65 @@ public sealed class SiteMoveTests : IAsyncLifetime
     {
         await Put("a.html", "hello");
         File.WriteAllText(Disk("b.html"), "stray");          // on disk, not booked: the move cannot overwrite it
-        await Assert.ThrowsAnyAsync<IOException>(() => Svc<SiteFileStore>().MoveAsync(_site, "a.html", "b.html"));
+        var moved = await Svc<SiteFileStore>().MoveAsync(_user, _site, "a.html", "b.html");
+        Assert.Equal("path_conflict", moved.Error!.Code);
         Assert.Equal(["a.html", "index.html"], await Booked());
         Assert.Equal("hello", File.ReadAllText(Disk("a.html")));
+    }
+
+    [Fact]
+    public async Task A_write_that_stops_at_a_limit_leaves_no_folder_behind()
+    {
+        using var body = new MemoryStream(new byte[51 * 1024 * 1024]);
+        var big = await Svc<SiteFileStore>().WriteAsync(_user, _site, "docs/a.png", body, null);
+        Assert.Equal("file_too_large", big.Error!.Code);
+        Assert.False(Directory.Exists(Disk("docs")));
+    }
+
+    [Fact]
+    public async Task An_empty_stray_folder_at_the_target_is_cleared_and_a_full_one_is_a_conflict()
+    {
+        await Put("img/a.png", "x");
+        Directory.CreateDirectory(Disk("docs"));
+        Assert.True((await Svc<SiteFileStore>().MoveAsync(_user, _site, "img", "docs")).Ok);
+        Assert.Equal(["docs/a.png", "index.html"], await Booked());
+        await Put("other/b.png", "y");
+        Directory.CreateDirectory(Disk("full"));
+        File.WriteAllText(Disk("full/stray.txt"), "s");
+        Assert.Equal("path_conflict", (await Svc<SiteFileStore>().MoveAsync(_user, _site, "other", "full")).Error!.Code);
+        Assert.Equal(["docs/a.png", "index.html", "other/b.png"], await Booked());
+    }
+
+    [Fact]
+    public async Task An_overwrite_whose_commit_fails_leaves_the_old_file_and_the_old_row()
+    {
+        await Put("a.html", "old");
+        await Db.ExecAsync("create function fail_totals() returns trigger language plpgsql as $$ begin raise exception 'no'; end $$", default);
+        await Db.ExecAsync("create trigger fail_totals before update on sites for each row execute function fail_totals()", default);
+        using var body = new MemoryStream("new content"u8.ToArray());
+        await Assert.ThrowsAnyAsync<Exception>(() => Svc<SiteFileStore>().WriteAsync(_user, _site, "a.html", body, body.Length));
+        Assert.Equal("old", File.ReadAllText(Disk("a.html")));
+        Assert.Equal(3, (await Db.QueryAsync("select bytes from site_files where site_id = $1 and path = 'a.html'", r => r.GetInt64(0), default, _site))[0]);
+        Assert.Equal(["a.html", "index.html"], Directory.GetFiles(Folders.Of(_site)).Select(Path.GetFileName).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task A_file_renamed_from_html_to_png_opens_with_the_picture_type()
+    {
+        await Put("x.html", "<p>x</p>");
+        Assert.True((await Svc<SiteFileStore>().MoveAsync(_user, _site, "x.html", "x.png")).Ok);
+        Assert.Equal("image/png", (await Svc<SiteFileStore>().OpenAsync(_user, _site, "x.png"))!.Value.File.Type);
+    }
+
+    [Fact]
+    public async Task A_crash_in_the_middle_of_an_overwrite_puts_the_old_file_back()
+    {
+        await Put("a.html", "old");
+        File.Move(Disk("a.html"), Disk(".old-abc"));          // the old file set aside, the commit never came
+        await Repair();
+        Assert.Equal("old", File.ReadAllText(Disk("a.html")));
+        Assert.False(File.Exists(Disk(".old-abc")));
+        Assert.Empty(Quarantined());
     }
 
     [Fact]
@@ -71,7 +129,7 @@ public sealed class SiteMoveTests : IAsyncLifetime
         await Put("a.html", "hello");
         await BookOnly("a.html", "b.html");
         await Repair();
-        var open = await Svc<SiteFileStore>().OpenAsync(_site, "a.html");
+        var open = await Svc<SiteFileStore>().OpenAsync(_user, _site, "a.html");
         Assert.NotNull(open);
         Assert.Equal("hello", File.ReadAllText(open.Value.FullPath));
         Assert.Equal(["a.html", "index.html"], await Booked());
@@ -84,7 +142,7 @@ public sealed class SiteMoveTests : IAsyncLifetime
         await Put("a.html", "hello");
         File.Move(Disk("a.html"), Disk("b.html"));          // the order of MoveAsync before the fix: the file moved, the commit never came
         await Repair();
-        var open = await Svc<SiteFileStore>().OpenAsync(_site, "b.html");
+        var open = await Svc<SiteFileStore>().OpenAsync(_user, _site, "b.html");
         Assert.NotNull(open);
         Assert.Equal("hello", File.ReadAllText(open.Value.FullPath));
         Assert.Equal(["b.html", "index.html"], await Booked());

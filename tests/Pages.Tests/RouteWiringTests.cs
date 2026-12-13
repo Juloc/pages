@@ -176,6 +176,37 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task A_new_server_drops_the_key_and_the_switch_and_a_new_path_keeps_them()
+    {
+        await SetUpProxy();
+        // only the path changes: the key stays and so does the switch
+        var kept = Ok(await Run(Svc<UpdateProxySettings>(), new ProxySettingsRequest(FakeProxy.Address + "/x", true)));
+        Assert.True(kept.KeySet);
+        Assert.True(kept.Enabled);
+        // the host changes: no key goes there
+        var moved = Ok(await Run(Svc<UpdateProxySettings>(), new ProxySettingsRequest("http://other.test" + FakeProxy.Door, true)));
+        Assert.False(moved.KeySet);
+        Assert.False(moved.Enabled);
+        Assert.Equal("http://other.test" + FakeProxy.Door, moved.Url);
+        Refused(await Run(Svc<TestProxy>(), default), "proxy.not_configured");
+        var blog = await MakeSite("blog", "<p>x</p>");
+        await Publish(blog);
+        await Pump();
+        Assert.DoesNotContain(_proxy.Requests, r => r.Authority == "other.test");
+        Assert.DoesNotContain(_proxy.Requests, r => r.Authorization is not null && r.Authority != "proxy.test");
+        await using var db = await Db();
+        await using (var cmd = db.CreateCommand("select count(*) from instance_settings where key = 'pages.proxy.key'"))
+            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
+        await using (var cmd = db.CreateCommand("select count(*) from account_audit where event = 'pages.proxy' and detail like '%key=dropped%'"))
+            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+        // a scheme or a port counts as another server too
+        Ok(await Run(Svc<ChangeProxyKey>(), new ProxyKeyRequest(FakeProxy.Key)));
+        Assert.False(Ok(await Run(Svc<UpdateProxySettings>(), new ProxySettingsRequest("https://other.test" + FakeProxy.Door, false))).KeySet);
+        Ok(await Run(Svc<ChangeProxyKey>(), new ProxyKeyRequest(FakeProxy.Key)));
+        Assert.False(Ok(await Run(Svc<UpdateProxySettings>(), new ProxySettingsRequest("https://other.test:8443" + FakeProxy.Door, false))).KeySet);
+    }
+
+    [Fact]
     public async Task The_test_button_reads_the_grant_and_tells_a_wrong_key_without_a_lost_session()
     {
         await SetUpProxy();

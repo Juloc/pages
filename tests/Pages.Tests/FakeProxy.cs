@@ -6,7 +6,7 @@ using Pages.Proxy;
 namespace Pages.Tests;
 
 /// <summary>A request the stand-in saw: what the client sent, with the header and the body as they were.</summary>
-public sealed record Seen(string Method, string Path, string? Authorization, string? Body);
+public sealed record Seen(string Method, string Path, string? Authorization, string? Body, string Authority = "");
 
 /// <summary>
 /// The proxy app's door as a stand-in: an in-memory HTTP handler that speaks the contract of section 11 of the proxy app's ARCHITECTURE.md (paths, bodies, the states, the
@@ -33,6 +33,10 @@ public sealed class FakeProxy : HttpMessageHandler
     public Func<HttpRequestMessage, HttpResponseMessage>? Always { get; set; }
     /// <summary>Every DELETE answers 429 with this many seconds (the daily limit).</summary>
     public int? DeleteLimit { get; set; }
+    /// <summary>The list answers a body over the list cap (the app holds very many routes).</summary>
+    public bool OversizedList { get; set; }
+    /// <summary>Runs inside every request, before it is answered (method, path): something that happens at the app while the call is under way.</summary>
+    public Action<string, string>? During { get; set; }
 
     public int Count(string method) => Requests.Count(r => r.Method == method);
     public void Script(Func<HttpRequestMessage, HttpResponseMessage> next) => _script.Enqueue(next);
@@ -58,7 +62,8 @@ public sealed class FakeProxy : HttpMessageHandler
     {
         var body = request.Content?.ReadAsStringAsync(ct).Result;
         var path = request.RequestUri!.AbsolutePath;
-        Requests.Add(new Seen(request.Method.Method, path, request.Headers.Authorization?.ToString(), body));
+        Requests.Add(new Seen(request.Method.Method, path, request.Headers.Authorization?.ToString(), body, request.RequestUri.Authority));
+        During?.Invoke(request.Method.Method, path);
         if (_script.Count > 0) return Task.FromResult(_script.Dequeue()(request));
         if (Always is not null) return Task.FromResult(Always(request));
         return Task.FromResult(Handle(request, path, body));
@@ -69,6 +74,8 @@ public sealed class FakeProxy : HttpMessageHandler
         if (request.Headers.Authorization?.ToString() != "Bearer " + Key) return Status(401);
         var rest = path[Door.Length..];
         if (rest == "/grant") return Json(200, new { name = "pages", label = "Pages", mode = "public", domains = new[] { "example.com" }, patterns = Array.Empty<string>(), anyName = true, max = Max, used = Routes.Count, newNamesPerDay = 20, enabled = true });
+        if (rest == "/routes" && request.Method == HttpMethod.Get && OversizedList)
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"items\":[" + new string(' ', HttpProxyClient.MaxListBody) + "]}", System.Text.Encoding.UTF8, "application/json") };
         if (rest == "/routes" && request.Method == HttpMethod.Get)
             // the real proxy app (0.2 and later) answers the list as {"items": [...]}
             return Json(200, new { items = Routes.Values.Select(Answer).Concat(Foreign.Select(f => (object)new { host = f, @protected = false, state = "active", since = DateTimeOffset.UtcNow, certificate = new { state = "valid", notAfter = DateTimeOffset.UtcNow.AddDays(60) } })).ToArray() });

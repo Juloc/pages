@@ -81,6 +81,7 @@ public sealed class SettingsPage(ReadPagesSettings readSites, ReadProxySettings 
             new Form("/settings",
                 new HiddenField("do", "proxy"),
                 new FormControl("url", "settings.proxy.url", Form, maxLength: 200, start: _proxy.Url ?? "").Raw().Hints("off").PlaceholderValue("http://").Hint("settings.proxy.url_hint"),
+                new El(Tag.P, new T("settings.proxy.url_key_note")).Class("muted"),
                 new FormSwitch("enabled", "settings.proxy.enabled", Form, _proxy.Enabled, "settings.proxy.enabled_hint"),
                 // "Test" stands in the same row as "Save" but sends the form "test" below (form="test"), so the two buttons line up
                 new El(Tag.Div, new Button("settings.proxy.test", ButtonKind.Tonal) { IconName = Ic.Refresh, FormId = "test" }, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = "proxy" },

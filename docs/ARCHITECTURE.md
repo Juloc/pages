@@ -106,7 +106,7 @@ Read from the proxy app's text (read only); the open points were settled with th
 |---|---|
 | `PUT /routes/{host}` body `{"protected": bool}` | publish (and "ask again"); idempotent by host; changed `protected` is a change |
 | `GET /routes` | the poll: every route this app holds, with state, in **one** request per cycle; the poll only ("Test connection" is `GET /grant`) |
-| `GET /routes/{host}` | one host, after a change, for the page of that site |
+| `GET /routes/{host}` | planned (one host, after a change, for the page of that site); **not used**: the client has no call for it |
 | `GET /grant` (`/api/apps/v1/grant`) | the public part of the grant: domains, name patterns, allowed modes, maximum, routes in use; used for "Test connection" (a `401` tells a wrong key), for "2 of 5 routes" in the settings card, and to **pre-check a name** before publishing |
 | `DELETE /routes/{host}` | unpublish, rename (the old host), delete a site; idempotent (`204` also when gone) |
 
@@ -136,12 +136,14 @@ It brings `route_want` and the proxy's state together, idempotently, so a crash 
 
 ### What the page shows (chip and one line, German and English, all through `t()`)
 
+The publishing card starts with one state line: "Entwurf, nur du siehst sie." or "Online unter <address>" (a link). The chip and line below show only when the proxy app is set up and the route of a published site is not active, or a removal is still waiting (owner's choice, 2026-12-13); without the proxy app the hand instruction sits in a closed fold. The site list shows one badge: Entwurf, Online, Online, Route kommt (asked, cert_pending) or Online, Route fehlt (none, refused, removing; only with the proxy app).
+
 | State | Chip | Line |
 |---|---|---|
-| `none` (no client, or draft) | No route | published: the hand instruction, as now |
+| `none` (no client, or draft) | No route | published without the proxy app: the hand instruction, in a closed fold |
 | `asked` | Route asked | waiting for the proxy to apply it |
 | `cert_pending` | Certificate pending | the route is live, the certificate is not there yet |
-| `active` | Route active | the site is on the net, with the certificate valid until `notAfter` |
+| `active` | (nothing shown) | the state line says "Online unter <address>" |
 | `removing` | Route being removed | |
 | `refused` | Route refused | the reason, from the table below, and "Ask again" |
 | (client trouble) | Proxy busy / key refused / not reachable | as above; the last known state stays visible |
@@ -205,13 +207,13 @@ Only security-critical and pure logic. **Split by port:** every app path (`/`, `
 
 ## As built (milestone 3, version 0.2.0)
 
-The client of the proxy app is in `src/Pages/Proxy/`. Where it differs from the plan above (section 11 of the proxy app's text wins):
+The client of the proxy app is in `src/Pages/Integrations/Proxy` (the HTTP client), `src/Pages/Logic/Proxy` (settings, route store, engine, pacing), `src/Pages/Data/Proxy` (the answers) and `src/Pages/Workers` (`RouteJob`); the services are in `src/Pages/Service/Settings` (`ReadProxySettings`, `UpdateProxySettings`, `ChangeProxyKey`, `TestProxy`) and `src/Pages/Service/Sites` (`ReadRoute`, `AskRoute`, `CheckRoute`). Where it differs from the plan above (section 11 of the proxy app's text wins):
 - **Public only.** The grant is public, so there is no `protected` column and the body is always `{"protected":false}`; the preview host is not asked for (a route by hand).
-- **Columns:** `route_want`, `route_since` (null = not asked yet; this is how "to be sent" is told from "sent"), `route_checked_at`, and one more, `route_cert_until`; `route_state` also takes `removing`; table `route_removals(host, since, retry_after)` (migration 003). A row is removed as soon as the proxy accepted the delete (202, 204 or 404); polling to 404 is only done for sites.
-- **Settings** `pages.proxy.url`, `pages.proxy.key` (SecretBox, own owner id), `pages.proxy.enabled`; `/api/pages-proxy` (GET, PUT, POST `/test`). A wrong key on "Test" answers 409 `proxy.key_refused`, not 401 (the browser would read 401 as a lost session). A successful test clears "key refused".
+- **Columns:** `route_want`, `route_since` (null = no answer yet; a site taken back with it null still gets a DELETE, as the PUT may have reached the proxy), `route_checked_at`, and one more, `route_cert_until`; `route_state` also takes `removing`; table `route_removals(host, since, retry_after)` (migration 003). A row is removed as soon as the proxy accepted the delete (202, 204 or 404); polling to 404 is only done for sites.
+- **Settings** `pages.proxy.url`, `pages.proxy.key` (SecretBox, own owner id), `pages.proxy.enabled`; the card on the page `/settings` (forms posting `do=proxy`, `do=key`, `do=test`). A wrong key on "Test" answers 409 `proxy.key_refused`, not 401 (the browser would read 401 as a lost session). A successful test clears "key refused".
 - **Engine** (`RouteEngine`, pure of time and database through `IRouteStore` and a `TimeProvider`): one step does at most one request and returns the wait; changes first (removals, deletes of taken-back sites, asks), then the poll. The poll applies `GET /routes` to every site with a wish. A site that was asked and is missing from the list becomes `refused / removed_by_owner`, except one that is already refused (the list need not hold refused hosts). A host with a port, or a missing domain, is never sent. 429 on a change that is not a delete pauses the whole client; a 429 on DELETE only pauses deletes (up to the given time, an hour for the daily limit) and is also stored in `route_removals.retry_after`.
 - `RouteSignal` wakes the job (publish, take back, rename, delete, settings, "Ask again", "Check now").
-- **Pages:** `GET /api/sites/{id}/route` also gives `automatic`, `want`, `reason`, `since`, `checkedAt`, `certificateUntil`, `trouble` (`busy`, `key`, `unreachable`), `busyUntil`, `lastGood`, `pollStopped`; `POST .../route/ask`, `POST .../route/check`. The site page looks again every 5 s while something waits.
+- **Pages:** `ReadRoute` gives, besides the state, `automatic`, `want`, `reason`, `since`, `checkedAt`, `certificateUntil`, `trouble` (`busy`, `key`, `unreachable`), `busyUntil`, `lastGood`, `pollStopped`, and the part `/sites/{id}/route` (`SiteRoutePart`) draws it; "Ask again" and "Check now" are the services `AskRoute` and `CheckRoute`, posted from the site page. The site page looks again every 5 s while something waits.
 - **Not done:** a changed domain setting does not move the routes of published sites; the pre-check of a name against the grant's patterns (the proxy's answer decides); the "n of max" is shown only in the settings card.
 
 ## Forwarded headers on the sites port

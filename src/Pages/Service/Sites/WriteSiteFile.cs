@@ -18,7 +18,7 @@ public sealed class WriteSiteFile(SiteStore store, SiteFileStore files) : Servic
     {
         var clean = SitePaths.Normalize(c.In.Path)!;
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        var written = await files.WriteAsync(c.In.Id, clean, c.In.Body, c.In.Length, c.Ct);
+        var written = await files.WriteAsync(c.UserId, c.In.Id, clean, c.In.Body, c.In.Length, c.In.CreateOnly, c.Ct);
         if (written.Ok) c.Wrote();
         return written;
     }

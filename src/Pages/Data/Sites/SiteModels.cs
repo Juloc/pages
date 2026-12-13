@@ -1,17 +1,19 @@
+using Base.Core;
+
 namespace Pages.Sites;
 
 /// <summary>What the services of the sites take and give (the shapes of the old JSON API, as they were).</summary>
 public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 /// <summary>The list of sites: the cursor of the previous page (null for the first) and how many rows.</summary>
 public sealed record SitesQuery(string? After, int Limit);
-public sealed record SiteRequest(string? Name, bool? External, bool? FallbackIndex = null, string? Language = null);
+public sealed record SiteRequest(string? Name, string? Language = null);
 public sealed record SiteUpdate(Guid Id, string? Name, bool? External, bool? FallbackIndex = null);
 public sealed record PreviewLink(string Url);
 public sealed record PreviewAsk(Guid Id, string Scheme);
 public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
 public sealed record MoveRequest(Guid Id, string? From, string? To);
 public sealed record SitePath(Guid Id, string? Path);
-public sealed record SiteFileWrite(Guid Id, string? Path, Stream Body, long? Length);
+public sealed record SiteFileWrite(Guid Id, string? Path, Stream Body, long? Length, bool CreateOnly = false);
 public sealed record SiteText(string Path, string Text);
 public sealed record SiteFileOpen(string FullPath, SiteFile File);
 
@@ -25,9 +27,18 @@ public sealed record RouteInfo(string State, string? Host, int SitesPort, bool P
     bool Automatic = false, string? Want = null, string? Reason = null, DateTimeOffset? Since = null, DateTimeOffset? CheckedAt = null, DateTimeOffset? CertificateUntil = null,
     string? Trouble = null, DateTimeOffset? BusyUntil = null, DateTimeOffset? LastGood = null, bool PollStopped = false);
 
+/// <summary>The list of sites with whether the proxy app is set up (the route is then made automatically).</summary>
+public sealed record SitesView(Page<Site> Page, bool Automatic);
+
 /// <summary>The names of the settings the sites share.</summary>
 public static class SiteSettingKeys
 {
     /// <summary>The names refused besides the defaults: the setting <c>pages.refusedNames</c>.</summary>
     public const string RefusedNames = "pages.refusedNames";
 }
+
+/// <summary>One file of an upload: the path as the browser sent it (checked by <c>UploadPaths.Read</c>), how to open its bytes, its size, and whether it came from the folder drop (then its first segment, the folder's own name, is dropped).</summary>
+public sealed record UploadItem(string Path, Func<Stream> Open, long Length, bool Folder);
+public sealed record SiteUpload(Guid Id, IReadOnlyList<UploadItem> Items);
+/// <summary>What an upload did: how many files were written and how many of them replaced a file; when it stopped early, the path it stopped at and why.</summary>
+public sealed record UploadOutcome(int Done, int Replaced, string? StoppedAt, Error? Stopped);

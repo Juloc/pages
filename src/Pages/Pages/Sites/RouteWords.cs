@@ -16,7 +16,7 @@ public static class RouteWords
 
     public static string LineKey(string state) => state switch
     {
-        "asked" => "sites.route.line.asked", "cert_pending" => "sites.route.line.cert_pending", "active" => "sites.route.line.active", "refused" => "sites.route.line.refused", "removing" => "sites.route.line.removing", _ => "sites.route.line.none",
+        "asked" => "sites.route.line.asked", "cert_pending" => "sites.route.line.cert_pending", "active" => "sites.route.line.active", "refused" => "sites.route.line.refused", "removing" => "sites.route.line.removing", _ => throw new ArgumentOutOfRangeException(nameof(state), state, "a route without a state has no line"),
     };
 
     /// <summary>The chip colour of a state: none and removing are quiet, asked and certificate pending wait, active is good, refused is bad.</summary>
@@ -42,7 +42,18 @@ public static class RouteWords
         _ => "sites.route.reason.unknown",
     };
 
-    public static string PublishedKey(Site site) => site.State == "published" ? "sites.published" : "sites.draft";
+    /// <summary>The one badge of the site list: draft; online; online with the route still coming (asked, certificate pending); online with the route missing (none, refused, removing). Without the proxy app (not automatic) a published site is just online.</summary>
+    public static (string Key, string Kind) ListState(Site s, bool automatic)
+    {
+        if (s.State != "published") return ("sites.draft", "accent");
+        if (!automatic || s.RouteState == "active") return ("sites.online", "ok");
+        return s.RouteState is "asked" or "cert_pending" ? ("sites.online_coming", "accent") : ("sites.online_missing", "danger");
+    }
 
-    public static string PublishedKind(Site site) => site.State == "published" ? "ok" : "accent";
+    /// <summary>The text key of the state line of the site page, from the same state as the badge of the list (<see cref="ListState"/>): a draft; a site published without a domain (no address to show); the address a published site answers under.</summary>
+    public static string StateLineKey(Site s, bool automatic, string? host) =>
+        ListState(s, automatic).Key == "sites.draft" ? "sites.draft_line" : host is null ? "sites.online_no_host" : "sites.online_at";
+
+    /// <summary>Whether the route details show on the site page: only with the proxy app set up, a published site and a route that is not active.</summary>
+    public static bool ShowsDetails(Site site, RouteInfo route, string state) => route.Automatic && ((site.State == "published" && state != "active") || Pending(route));   // a draft whose route is still being removed keeps "Check now"
 }
