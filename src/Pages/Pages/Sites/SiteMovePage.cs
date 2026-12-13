@@ -9,11 +9,13 @@ public sealed class SiteMovePage(MoveSiteFile move) : Page
 {
     private string _path = "";
     private Guid _id;
+    private string _after = "";
 
     public override ValueTask Load(PageContext c)
     {
         _id = c.RouteGuid("id") ?? Guid.Empty;
         _path = c.Query("path") ?? "";
+        _after = SiteBack.After(c);
         return ValueTask.CompletedTask;
     }
 
@@ -21,7 +23,7 @@ public sealed class SiteMovePage(MoveSiteFile move) : Page
     {
         var id = c.RouteGuid("id") ?? Guid.Empty;
         var result = await c.Run(move, new MoveRequest(id, c.Query("path"), form.Get("to")));
-        if (result.Ok) return PageResult.Redirect("/sites/" + id.ToString("D"), "hint.file_moved");
+        if (result.Ok) return PageResult.Redirect(SiteBack.To(id, SiteBack.After(c)), "hint.file_moved");
         // a path that is not allowed, or taken, belongs at the field
         if (result.Error!.Code is "path_invalid" or "path_conflict") { var v = new Validator(); v.Fail("to", result.Error.Code); return PageResult.ShowAgain(v.Error!); }
         return Answer.Of(result.Error);
@@ -30,8 +32,8 @@ public sealed class SiteMovePage(MoveSiteFile move) : Page
     public override void Define(PageBody page)
     {
         const string id = "dialog-form";
-        var back = "/sites/" + _id.ToString("D");
-        var address = back + "/move?path=" + Uri.EscapeDataString(_path);
+        var back = SiteBack.To(_id, _after);
+        var address = "/sites/" + _id.ToString("D") + "/move?path=" + Uri.EscapeDataString(_path) + SiteBack.Extra(_after);
         page.Title("files.rename").AddDialog(new DialogCard("files.rename", back,
             [new Form(address, new FormControl("to", "files.field.path", Form, maxLength: 1024, start: _path).Required().Raw().Hints("off").Hint("files.field.path_hint")) { Id = id }],
             [],

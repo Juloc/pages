@@ -22,7 +22,7 @@ public sealed partial class SitePage
                 new FileDrop(address + "/upload", "folder") { Folder = true, Id = "drop-folder", HintKey = "files.drop_hint_folder", SubmitKey = "files.upload_folder" }).Class("drops"));
         Column<SiteFile>[] columns =
         [
-            new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, address + (CanEdit(f) ? "/edit" : "/download") + "?path=" + Uri.EscapeDataString(f.Path)) },
+            new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, address + (CanEdit(f) ? "/edit" : "/download") + "?path=" + Uri.EscapeDataString(f.Path) + SiteBack.Extra(_after)) },
             new("app.files.col.size", static (ref Html h, SiteFile f) => h.Bytes(f.Bytes)) { End = true },
         ];
         parts.Add(new Table<SiteFile>(_files, columns, "files.none") { LabelKey = "app.files.title", ShowActionsOnPhone = true, Actions = (ref Html h, SiteFile f) => RowActions(ref h, f, address) });
@@ -36,7 +36,7 @@ public sealed partial class SitePage
 
     private void RowActions(ref Html h, SiteFile f, string address)
     {
-        var q = "?path=" + Uri.EscapeDataString(f.Path);
+        var q = "?path=" + Uri.EscapeDataString(f.Path) + SiteBack.Extra(_after);
         var items = new List<MenuItem>();
         if (CanEdit(f)) items.Add(MenuItem.Link("common.edit", address + "/edit" + q, Ic.Edit));
         items.Add(MenuItem.Link("app.files.download", address + "/download" + q, "download"));

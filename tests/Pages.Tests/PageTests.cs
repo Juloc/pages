@@ -103,6 +103,40 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task The_page_of_the_file_table_is_kept_through_the_row_links_and_every_file_action_and_a_gone_path_still_shows_the_right_page()
+    {
+        var id = await MakeSite("pager", "<p>x</p>");
+        for (var i = 0; i < 90; i++) Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, $"f{i:D3}.txt", new MemoryStream([1]), 1)));
+        // the third page starts after the last row of the second (40 rows a page)
+        var html = await Text(await Page($"/sites/{id:D}?after=f079.txt"));
+        Assert.Contains("f080.txt", html);
+        Assert.DoesNotContain("f079.txt", html);
+        Assert.Contains($"/sites/{id:D}/edit?path=f080.txt&amp;after=f079.txt", html);
+        Assert.Contains($"/sites/{id:D}/delete-file?path=f080.txt&amp;after=f079.txt", html);
+        Assert.Contains($"/sites/{id:D}/move?path=f080.txt&amp;after=f079.txt", html);
+        // the first page carries no after in its row links
+        var first = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains($"/sites/{id:D}/edit?path=f000.txt\"", first);
+        // an after that no file has (it was moved or deleted) starts at the next path in order; a value that is no path is the first page
+        var gone = await Text(await Page($"/sites/{id:D}?after=f0795.txt"));
+        Assert.Contains("f080.txt", gone);
+        Assert.DoesNotContain("f079.txt", gone);
+        Assert.Contains("f000.txt", await Text(await Page($"/sites/{id:D}?after=../x")));
+        // the dialogs and the editor go back to that page, and a post answers with it
+        var del = await Text(await Page($"/sites/{id:D}/delete-file?path=f080.txt&after=f079.txt"));
+        Assert.Contains($"/sites/{id:D}?after=f079.txt", del.Replace("&amp;", "&"));
+        var edit = await Text(await Page($"/sites/{id:D}/edit?path=f080.txt&after=f079.txt"));
+        Assert.Contains($"/sites/{id:D}?after=f079.txt", edit.Replace("&amp;", "&"));
+        var deleted = await PostForm($"/sites/{id:D}/delete-file?path=f080.txt&after=f079.txt");
+        Assert.Equal(HttpStatusCode.SeeOther, deleted.StatusCode);
+        Assert.EndsWith("?after=f079.txt", deleted.Headers.Location!.OriginalString);
+        var moved = await PostForm($"/sites/{id:D}/move?path=f081.txt&after=f079.txt", ("to", "g081.txt"));
+        Assert.EndsWith("?after=f079.txt", moved.Headers.Location!.OriginalString);
+        var saved = await PostForm($"/sites/{id:D}/edit?path=f082.txt&after=f079.txt", ("text", "a"));
+        Assert.EndsWith("?after=f079.txt", saved.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
     public async Task The_upload_checks_every_path_twice_drops_the_folder_name_and_keeps_the_limits()
     {
         var id = await MakeSite("up", "<p>x</p>");
