@@ -13,16 +13,12 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
 
     public static Site Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4), r.GetString(5), r.TextOrNull(6), r.GetInt64(7), r.GetInt32(8), r.Time(9), r.Time(10));
 
-    public const string ListSql = $"select {Columns} from sites where user_id = $1 order by name";
     /// <summary>One page of the list by name (keyset: the names after the cursor). $2 is null for the first page.</summary>
     public const string PageSql = $"select {Columns} from sites where user_id = $1 and ($2::text is null or name > $2) order by name limit $3";
     public const string FindSql = $"select {Columns} from sites where user_id = $1 and id = $2";
 
-    public Task<List<Site>> ListAsync(Guid userId, CancellationToken ct = default) =>
-        db.QueryAsync($"select {Columns} from sites where user_id = $1 order by name", Read, ct, userId);
-
     public Task<Site?> FindAsync(Guid userId, Guid id, CancellationToken ct = default) =>
-        db.FirstAsync($"select {Columns} from sites where user_id = $1 and id = $2", Read, ct, userId, id);
+        db.FirstAsync(FindSql, Read, ct, userId, id);
 
     /// <summary>Makes the site and its folder with the start template. A taken name is a conflict.</summary>
     public async Task<Result<Site>> CreateAsync(Guid userId, string name, CancellationToken ct = default, string? language = null)
@@ -110,8 +106,8 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
             if (ask) await conn.ExecAsync(tx, "delete from route_removals where host = $1", ct, host!);
             await using var cmd = conn.Cmd(tx,
                 "update sites set state = $3, updated_at = now(), " +
-                "route_want = case when $4 and state = 'draft' then 'present' when not $5 and state = 'published' then (case when route_state = 'none' or (route_want = 'present' and route_since is null) then 'none' else 'absent' end) else route_want end, " +
-                "route_state = case when $4 and state = 'draft' then 'asked' when not $5 and state = 'published' and route_want = 'present' and route_since is null then 'none' else route_state end, " +
+                "route_want = case when $4 and state = 'draft' then 'present' when not $5 and state = 'published' then (case when route_state = 'none' then 'none' else 'absent' end) else route_want end, " +
+                "route_state = case when $4 and state = 'draft' then 'asked' else route_state end, " +
                 "route_since = case when $4 and state = 'draft' then null else route_since end, route_note = case when $4 and state = 'draft' then null else route_note end, " +
                 "route_checked_at = case when $4 and state = 'draft' then null else route_checked_at end, route_cert_until = case when $4 and state = 'draft' then null else route_cert_until end " +
                 $"where user_id = $1 and id = $2 returning {Columns}", userId, id, published ? "published" : "draft", ask, published);

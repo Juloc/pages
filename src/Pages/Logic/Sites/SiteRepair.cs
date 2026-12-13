@@ -27,6 +27,7 @@ public static class SiteRepair
     public static Plan Make(string root, IReadOnlyDictionary<Guid, Dictionary<string, byte[]>> index)
     {
         var plan = new Plan([], [], [], []);
+        if (NoBookedFolder(root, index)) return plan;
         var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
         var known = new HashSet<Guid>();
         if (Directory.Exists(root))
@@ -67,6 +68,10 @@ public static class SiteRepair
         return plan;
     }
 
+    /// <summary>True when the index holds bookings but none of the sites that have some has its folder (the root is missing, or the files are not restored yet): then nothing is planned, a lost folder must not take the index with it.</summary>
+    public static bool NoBookedFolder(string root, IReadOnlyDictionary<Guid, Dictionary<string, byte[]>> index) =>
+        index.Any(s => s.Value.Count > 0) && !index.Any(s => s.Value.Count > 0 && Directory.Exists(Path.Combine(root, s.Key.ToString("N"))));
+
     private static string Hash(string file)
     {
         try { using var s = File.OpenRead(file); return Convert.ToHexString(SHA256.HashData(s)); }
@@ -81,6 +86,11 @@ public static class SiteRepair
         foreach (var (site, path, sha) in await db.QueryAsync("select site_id, path, sha256 from site_files", r => (r.GetGuid(0), r.GetString(1), (byte[])r[2]), ct))
             index[site][path] = sha;
 
+        if (NoBookedFolder(folders.Root, index))
+        {
+            log.LogError("Repair of the sites skipped: the index holds bookings but no booked site has a folder under {Root}; nothing was changed", folders.Root);
+            return;
+        }
         var plan = Make(folders.Root, index);
         if (plan.Empty) return;
 

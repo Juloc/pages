@@ -62,7 +62,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
 
     private async Task<Guid> MakeSite(string name, string html)
     {
-        var site = Ok(await Run(Svc<CreateSite>(), new SiteRequest(name, null)));
+        var site = Ok(await Run(Svc<CreateSite>(), new SiteRequest(name)));
         Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site.Id, "index.html", new MemoryStream(Encoding.UTF8.GetBytes(html)), null)));
         return site.Id;
     }
@@ -86,6 +86,24 @@ public sealed partial class PipelineTests : IAsyncLifetime
         // another field in an update leaves the switch alone
         Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, true)));
         Assert.True(Ok(await Run(Svc<ReadSite>(), id)).FallbackIndex);
+    }
+
+    [Fact]
+    public async Task A_rename_and_a_switch_are_written_to_the_audit()
+    {
+        await Settings();
+        var id = await MakeSite("old-name", "<h1>x</h1>");
+        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, "new-name", null)));
+        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, null, true)));
+        await using var db = await Db();
+        await using var cmd = db.CreateCommand("select event, detail from account_audit where event in ('site.rename', 'site.update') order by id");
+        await using var r = await cmd.ExecuteReaderAsync();
+        var lines = new List<(string, string)>();
+        while (await r.ReadAsync()) lines.Add((r.GetString(0), r.GetString(1)));
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(("site.rename", "old-name -> new-name"), lines[0]);
+        Assert.Equal("site.update", lines[1].Item1);
+        Assert.Contains("fallback=True", lines[1].Item2);
     }
 
     [Fact]

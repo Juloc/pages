@@ -19,7 +19,7 @@ public sealed class MemoryRouteStore : IRouteStore
     public Row Ask(string name) { var r = new Row { Name = name, Want = "present", State = "asked", UpdatedAt = DateTimeOffset.UtcNow.AddMilliseconds(Sites.Count) }; Sites.Add(r); return r; }
     public Row Site(string name) => Sites.Single(s => s.Name == name);
     /// <summary>What SiteStore does when a site is taken back.</summary>
-    public void Unpublish(string name) { var r = Site(name); r.Want = r.State == "none" || (r.Want == "present" && r.Since is null) ? "none" : "absent"; }
+    public void Unpublish(string name) { var r = Site(name); r.Want = r.State == "none" ? "none" : "absent"; }
 
     public Task<string?> DomainAsync(CancellationToken ct) => Task.FromResult(Domain);
 
@@ -228,6 +228,19 @@ public sealed class RouteEngineTests
         Assert.Equal(("none", "none"), (blog.State, blog.Want));
         Assert.Empty(_proxy.Routes);
         Assert.Equal(1, _proxy.Count("DELETE"));
+    }
+
+    [Fact]
+    public async Task Taking_back_a_site_whose_ask_has_no_answer_yet_still_sends_a_delete()
+    {
+        var blog = _store.Ask("blog");                  // route_since is null: a PUT may have reached the proxy
+        _proxy.Routes["blog.example.com"] = new FakeProxy.Held("blog.example.com") { State = "active", Cert = true };
+        _store.Unpublish("blog");
+        Assert.Equal("absent", blog.Want);
+        await Run(TimeSpan.FromMinutes(3), advanceProxyEvery: TimeSpan.FromSeconds(20));
+        Assert.Equal(1, _proxy.Count("DELETE"));
+        Assert.Empty(_proxy.Routes);
+        Assert.Equal(("none", "none"), (blog.State, blog.Want));
     }
 
     [Fact]
