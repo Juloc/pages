@@ -110,6 +110,7 @@ sites.route.check = Jetzt prüfen
 settings.proxy.title = Proxy-App
 settings.proxy.intro = Wenn eine Seite veröffentlicht wird, fragt diese App den Proxy nach Route und Zertifikat. Ohne diese Einstellungen legst du die Route von Hand an.
 settings.proxy.url = Adresse der Schnittstelle
+settings.proxy.url_key_note = Ein neuer Server (Schema, Host oder Port) braucht den Schlüssel neu: der gespeicherte Schlüssel wird gelöscht und der Schalter geht aus.
 settings.proxy.url_hint = Zum Beispiel http://caddy-app:8080/api/apps/v1 im gemeinsamen Netz. Nur http oder https, ohne Zugangsdaten.
 settings.proxy.key = Schlüssel
 settings.proxy.enabled = Routen automatisch anfragen

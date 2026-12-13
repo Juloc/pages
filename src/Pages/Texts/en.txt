@@ -112,6 +112,7 @@ settings.proxy.intro = When a site is published, this app asks the proxy for a r
 settings.proxy.url = Address of the interface
 settings.proxy.url_hint = For example http://caddy-app:8080/api/apps/v1 on the shared network. Only http or https, no credentials.
 settings.proxy.key = Key
+settings.proxy.url_key_note = A new server (scheme, host or port) needs the key again: the saved key is deleted and the switch goes off.
 settings.proxy.enabled = Ask for routes automatically
 settings.proxy.enabled_hint = Off: sites are published and you add the route by hand.
 settings.proxy.test = Test connection

@@ -6,7 +6,7 @@ using Pages.Proxy;
 namespace Pages.Tests;
 
 /// <summary>A request the stand-in saw: what the client sent, with the header and the body as they were.</summary>
-public sealed record Seen(string Method, string Path, string? Authorization, string? Body);
+public sealed record Seen(string Method, string Path, string? Authorization, string? Body, string Authority = "");
 
 /// <summary>
 /// The proxy app's door as a stand-in: an in-memory HTTP handler that speaks the contract of section 11 of the proxy app's ARCHITECTURE.md (paths, bodies, the states, the
@@ -58,7 +58,7 @@ public sealed class FakeProxy : HttpMessageHandler
     {
         var body = request.Content?.ReadAsStringAsync(ct).Result;
         var path = request.RequestUri!.AbsolutePath;
-        Requests.Add(new Seen(request.Method.Method, path, request.Headers.Authorization?.ToString(), body));
+        Requests.Add(new Seen(request.Method.Method, path, request.Headers.Authorization?.ToString(), body, request.RequestUri.Authority));
         if (_script.Count > 0) return Task.FromResult(_script.Dequeue()(request));
         if (Always is not null) return Task.FromResult(Always(request));
         return Task.FromResult(Handle(request, path, body));
