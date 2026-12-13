@@ -8,7 +8,7 @@ namespace Pages.Sites;
 public sealed class PagesSettingsStore(SettingsStore settings)
 {
     /// <summary>The error of a refused name: the field "name" with its code (I18N-02).</summary>
-    public static Error NameError(string code) { var v = new Validator(); v.Fail("name", code); return v.Error!; }
+    public static Error NameError(string code) { var v = new Validator(); v.Fail("name", code == Validator.NotValid ? "name_invalid" : code); return v.Error!; }
 
     public static string Text(IReadOnlyDictionary<string, string> all, string key) =>
         all.TryGetValue(key, out var json) && JsonSerializer.Deserialize<string>(json) is { } v ? v : "";
