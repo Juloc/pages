@@ -44,7 +44,7 @@ public sealed class SiteDirectory(SitesDb sitesDb, TimeProvider? timeProvider = 
     private async Task<Config> LoadConfigAsync()
     {
         var rows = await sitesDb.Data.QueryAsync("select key, value::text from instance_settings where key = any($1)", r => (r.GetString(0), r.GetString(1)),
-            CancellationToken.None, new[] { SitesSettings.Domain, SitesSettings.PreviewHost });
+            CancellationToken.None, (object)new[] { SitesSettings.Domain, SitesSettings.PreviewHost });   // one array parameter, not two (string[] would spread into params object[])
         var all = rows.ToDictionary(x => x.Item1, x => x.Item2);
         string? Get(string key) => all.TryGetValue(key, out var json) && JsonSerializer.Deserialize<string>(json) is { Length: > 0 } v ? HostNames.Normalize(v) : null;
         return new Config(Get(SitesSettings.Domain), Get(SitesSettings.PreviewHost));
