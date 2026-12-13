@@ -2,10 +2,9 @@ using Base.Ui;
 
 namespace Pages.Sites;
 
-/// <summary>The question before a file or a folder is deleted (<c>/sites/{id}/delete-file?path=</c>); a folder takes everything in it along.</summary>
+/// <summary>The question before a file or a folder is deleted (<c>/sites/{id}/delete-file?path=</c>); a folder takes everything in it along. A path that is missing or that nothing holds is "not found", as an unknown site is (review U-15).</summary>
 [Page("/sites/{id:guid}/delete-file", PagesHost.Perm.SitesWrite, MaxBody = 4096)]
-[Budget(Calls = 2, Trips = 5)]     // ReadSiteFiles runs the old store with its own connection (fconns), as the file page does
-public sealed class SiteDeleteFilePage(DeleteSiteFile delete, ReadSiteFiles readFiles) : Page
+public sealed class SiteDeleteFilePage(DeleteSiteFile delete, ReadSitePathKind readKind) : Page
 {
     private Guid _id;
     private string _path = "";
@@ -17,11 +16,11 @@ public sealed class SiteDeleteFilePage(DeleteSiteFile delete, ReadSiteFiles read
         _id = c.RouteGuid("id") ?? Guid.Empty;
         _path = c.Query("path") ?? "";
         _after = SiteBack.After(c);
-        // the sentence about a folder only when the path is one: no file has exactly this path, and some file lies below it (P-12)
-        var files = await c.Run(readFiles, _id);
-        if (!files.Ok) { c.Fail(files.Error!); return; }
-        var prefix = _path.TrimEnd('/') + "/";
-        _folder = !files.Value.Any(f => f.Path == _path) && files.Value.Any(f => f.Path.StartsWith(prefix, StringComparison.Ordinal));
+        // the sentence about a folder only when the path is one (P-12)
+        var kind = await c.Run(readKind, new SitePath(_id, _path));
+        if (!kind.Ok) { c.Fail(kind.Error!); return; }
+        if (kind.Value == PathKind.None) { c.Fail(Base.Core.Error.NotFound()); return; }
+        _folder = kind.Value == PathKind.Folder;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

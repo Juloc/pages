@@ -182,6 +182,25 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task The_dialogs_of_a_file_refuse_a_missing_or_unknown_path_and_an_unknown_site()
+    {
+        var id = await MakeSite("dialogs", "<p>x</p>");
+        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "css/site.css", new MemoryStream([1]), 1)));
+        foreach (var dialog in new[] { "delete-file", "move" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/{dialog}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/{dialog}?path=nothing.html")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/{dialog}?path=cs")).StatusCode);          // a start of a folder name is no folder
+            Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{Guid.NewGuid():D}/{dialog}?path=index.html")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Page($"/sites/{id:D}/{dialog}?path=index.html")).StatusCode);
+        }
+        // a folder is asked as a folder, a file as a file
+        Assert.Equal(HttpStatusCode.OK, (await Page($"/sites/{id:D}/delete-file?path=css")).StatusCode);
+        Assert.Contains("everything in it", await Text(await Page($"/sites/{id:D}/delete-file?path=css")));
+        Assert.DoesNotContain("everything in it", await Text(await Page($"/sites/{id:D}/delete-file?path=index.html")));
+    }
+
+    [Fact]
     public async Task A_stopped_upload_names_the_real_reason_and_how_many_files_were_written()
     {
         var id = await MakeSite("stop", "<p>x</p>");

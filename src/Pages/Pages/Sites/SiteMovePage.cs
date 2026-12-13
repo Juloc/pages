@@ -5,18 +5,21 @@ namespace Pages.Sites;
 
 /// <summary>Renames or moves a file or a folder (<c>/sites/{id}/move?path=</c>): the new path, checked as every path is (<see cref="SitePaths.Normalize"/>); a wrong one is named at the field.</summary>
 [Page("/sites/{id:guid}/move", PagesHost.Perm.SitesWrite, MaxBody = 4096)]
-public sealed class SiteMovePage(MoveSiteFile move) : Page
+public sealed class SiteMovePage(MoveSiteFile move, ReadSitePathKind readKind) : Page
 {
     private string _path = "";
     private Guid _id;
     private string _after = "";
 
-    public override ValueTask Load(PageContext c)
+    public override async ValueTask Load(PageContext c)
     {
         _id = c.RouteGuid("id") ?? Guid.Empty;
         _path = c.Query("path") ?? "";
         _after = SiteBack.After(c);
-        return ValueTask.CompletedTask;
+        // a missing or unknown path, or an unknown site, is not found (review U-15)
+        var kind = await c.Run(readKind, new SitePath(_id, _path));
+        if (!kind.Ok) { c.Fail(kind.Error!); return; }
+        if (kind.Value == PathKind.None) c.Fail(Error.NotFound());
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
