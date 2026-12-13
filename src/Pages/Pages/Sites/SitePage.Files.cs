@@ -38,13 +38,13 @@ public sealed partial class SitePage
     {
         var q = "?path=" + Uri.EscapeDataString(f.Path) + SiteBack.Extra(_after);
         var items = new List<MenuItem>();
-        if (CanEdit(f)) items.Add(MenuItem.Link("common.edit", address + "/edit" + q, Ic.Edit));
-        items.Add(MenuItem.Link("app.files.download", address + "/download" + q, "download"));
+        // the tap on the row is the editor, or the download when the file cannot be edited: the menu holds the other actions only (review U-4)
+        if (CanEdit(f)) items.Add(MenuItem.Link("app.files.download", address + "/download" + q, "download"));
         if (_canWrite)
         {
             items.Add(MenuItem.Link("files.rename", address + "/move" + q, "folder"));
             items.Add(MenuItem.Link("common.delete", address + "/delete-file" + q, Ic.Trash, danger: true));
         }
-        new Menu("files.more", [.. items]).Write(ref h);
+        if (items.Count > 0) new Menu("files.more", [.. items]).Write(ref h);
     }
 }

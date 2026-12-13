@@ -103,6 +103,23 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task The_row_menu_holds_only_the_actions_the_tap_does_not_do()
+    {
+        var id = await MakeSite("menu", "<p>x</p>");
+        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
+        var html = await Text(await Page($"/sites/{id:D}"));
+        static int Count(string text, string part) => text.Split(part).Length - 1;
+        // a text file: the tap is the editor (once, no second edit link), the menu offers the download
+        Assert.Equal(1, Count(html, $"/edit?path=index.html"));
+        Assert.Equal(1, Count(html, $"/download?path=index.html"));
+        // a picture: the tap is the download (once), no editor, the menu has no second download link
+        Assert.Equal(0, Count(html, $"/edit?path=logo.png"));
+        Assert.Equal(1, Count(html, $"/download?path=logo.png"));
+        Assert.Equal(1, Count(html, $"/move?path=logo.png"));
+        Assert.Equal(1, Count(html, $"/delete-file?path=logo.png"));
+    }
+
+    [Fact]
     public async Task The_page_of_the_file_table_is_kept_through_the_row_links_and_every_file_action_and_a_gone_path_still_shows_the_right_page()
     {
         var id = await MakeSite("pager", "<p>x</p>");
