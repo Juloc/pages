@@ -106,7 +106,7 @@ Read from the proxy app's text (read only); the open points were settled with th
 |---|---|
 | `PUT /routes/{host}` body `{"protected": bool}` | publish (and "ask again"); idempotent by host; changed `protected` is a change |
 | `GET /routes` | the poll: every route this app holds, with state, in **one** request per cycle; the poll only ("Test connection" is `GET /grant`) |
-| `GET /routes/{host}` | one host, after a change, for the page of that site |
+| `GET /routes/{host}` | planned (one host, after a change, for the page of that site); **not used**: the client has no call for it |
 | `GET /grant` (`/api/apps/v1/grant`) | the public part of the grant: domains, name patterns, allowed modes, maximum, routes in use; used for "Test connection" (a `401` tells a wrong key), for "2 of 5 routes" in the settings card, and to **pre-check a name** before publishing |
 | `DELETE /routes/{host}` | unpublish, rename (the old host), delete a site; idempotent (`204` also when gone) |
 

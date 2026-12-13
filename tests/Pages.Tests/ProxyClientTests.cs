@@ -18,20 +18,17 @@ public sealed class ProxyClientTests
         var put = await Client.PutAsync("blog.example.com", Ct);
         Assert.Equal("asked", put.Value!.State);
         Assert.Equal("asked", (await Client.PutAsync("blog.example.com", Ct)).Value!.State);              // the same ask again: the same answer
-        Assert.Equal("asked", (await Client.GetAsync("blog.example.com", Ct)).Value!.State);
         Assert.Single((await Client.ListAsync(Ct)).Value!);
         var grant = (await Client.GrantAsync(Ct)).Value!;
         Assert.Equal(("Pages", 5, 1), (grant.Label, grant.Max, grant.Used));
         Assert.Equal("removing", (await Client.DeleteAsync("blog.example.com", Ct)).Value!.State);
-        Assert.Equal(ProxyOutcome.Ok, (await Client.GetAsync("nothing.example.com", Ct)).Outcome);
-        Assert.Null((await Client.GetAsync("nothing.example.com", Ct)).Value);                            // 404: not ours or gone
         Assert.Null((await Client.DeleteAsync("nothing.example.com", Ct)).Value);                         // 204
 
         var seen = _proxy.Requests.Select(r => $"{r.Method} {r.Path}").ToArray();
         Assert.Equal(new[]
         {
-            "PUT /api/apps/v1/routes/blog.example.com", "PUT /api/apps/v1/routes/blog.example.com", "GET /api/apps/v1/routes/blog.example.com", "GET /api/apps/v1/routes",
-            "GET /api/apps/v1/grant", "DELETE /api/apps/v1/routes/blog.example.com", "GET /api/apps/v1/routes/nothing.example.com", "GET /api/apps/v1/routes/nothing.example.com",
+            "PUT /api/apps/v1/routes/blog.example.com", "PUT /api/apps/v1/routes/blog.example.com", "GET /api/apps/v1/routes",
+            "GET /api/apps/v1/grant", "DELETE /api/apps/v1/routes/blog.example.com",
             "DELETE /api/apps/v1/routes/nothing.example.com",
         }, seen);
         Assert.All(_proxy.Requests, r => Assert.Equal("Bearer " + FakeProxy.Key, r.Authorization));

@@ -26,8 +26,6 @@ public interface IProxyClient
 {
     /// <summary>Asks for the host, public (this app's grant is public; <c>protected</c> is always false). Idempotent.</summary>
     Task<ProxyReply<ProxyRoute?>> PutAsync(string host, CancellationToken ct);
-    /// <summary>One host: null when it is not this app's or is gone (404).</summary>
-    Task<ProxyReply<ProxyRoute?>> GetAsync(string host, CancellationToken ct);
     /// <summary>Every route this app holds, in one request.</summary>
     Task<ProxyReply<IReadOnlyList<ProxyRoute>>> ListAsync(CancellationToken ct);
     /// <summary>Removes the host: the route with state <c>removing</c> (202), or null when it was already gone (204, 404).</summary>

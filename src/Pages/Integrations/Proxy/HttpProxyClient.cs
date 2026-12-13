@@ -28,15 +28,6 @@ public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, 
         return ParseRoute(raw.Json) is { } route ? ProxyReply<ProxyRoute?>.Of(route) : Bad<ProxyRoute?>("put");
     }
 
-    public async Task<ProxyReply<ProxyRoute?>> GetAsync(string host, CancellationToken ct)
-    {
-        if (!IsAskable(host)) return new(ProxyOutcome.Invalid, Reason: "invalid_host");
-        var raw = await SendAsync(HttpMethod.Get, "routes/" + host, null, ct);
-        if (raw.Outcome != ProxyOutcome.Ok) return Trouble<ProxyRoute?>(raw);
-        if (raw.Status == 404) return ProxyReply<ProxyRoute?>.Of(null);
-        return ParseRoute(raw.Json) is { } route ? ProxyReply<ProxyRoute?>.Of(route) : Bad<ProxyRoute?>("get");
-    }
-
     public async Task<ProxyReply<IReadOnlyList<ProxyRoute>>> ListAsync(CancellationToken ct)
     {
         var raw = await SendAsync(HttpMethod.Get, "routes", null, ct);
