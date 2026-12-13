@@ -12,48 +12,52 @@ internal sealed class RouteStatus(Site site, RouteInfo route) : IComponent
     {
         var state = RouteWords.Shown(site, route);
         var published = site.State == "published";
+        var host = route.Host;
+        h.Open(Tag.Div); h.Class("route"u8);
+        StateLine(ref h, published, host);
+        if (RouteWords.ShowsDetails(site, route, state)) Details(ref h, state, host);
+        else if (published && host is not null && !route.Automatic) new FoldCard("sites.by_hand_summary", new ByHand(route, host)).Write(ref h);
+        h.Close(Tag.Div);
+    }
+
+    /// <summary>The state in one line: a draft only the person sees, or the address a published site answers under (it opens in a new tab, P-03). Without a domain there is no address: the way to the settings follows (P-01).</summary>
+    private static void StateLine(ref Html h, bool published, string? host)
+    {
+        h.Open(Tag.P); h.Class("state-line"u8);
+        Badge.Write(ref h, published ? "sites.online" : "sites.draft", published ? "ok" : "accent");
+        h.Text(" ");
+        if (published && host is not null)
+        {
+            h.T("sites.online_at"); h.Text(" ");
+            h.Open(Tag.A); h.Set(Attr.Href, SiteAddress.Url(host)); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.Open(Tag.Code); h.Text(host); h.Close(Tag.Code); h.Close(Tag.A);
+        }
+        else if (!published) h.T("sites.draft_line");
+        h.Close(Tag.P);
+        if (host is null) { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.no_domain"); h.Text(" "); h.Open(Tag.A); h.Set(Attr.Href, "/settings"); h.T("sites.no_domain_link"); h.Close(Tag.A); h.Close(Tag.P); }
+    }
+
+    /// <summary>Only with the proxy app set up, a published site and a route that is not active: the chip, what happens, the reason, the proxy's trouble and the buttons.</summary>
+    private void Details(ref Html h, string state, string? host)
+    {
         var id = site.Id.ToString("D");
         var action = "/sites/" + id;
-        h.Open(Tag.Div); h.Class("route"u8);
         h.Open(Tag.Div); h.Class("route-head"u8);
         h.Open(Tag.Span); h.Class("muted"u8); h.T("sites.route.title"); h.Close(Tag.Span);
         Badge.Write(ref h, RouteWords.ChipKey(state), RouteWords.ChipKind(state));
         h.Close(Tag.Div);
-        var host = route.Host;
-        if (host is not null)
-        {
-            h.Open(Tag.Dl); h.Class("facts"u8);
-            h.Open(Tag.Dt); h.T("sites.host"); h.Close(Tag.Dt);
-            h.Open(Tag.Dd);
-            if (published)
-            {
-                // the address opens the site in a new tab (P-03)
-                h.Open(Tag.A); h.Set(Attr.Href, SiteAddress.Url(host)); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.Open(Tag.Code); h.Text(host); h.Close(Tag.Code); h.Close(Tag.A);
-            }
-            else { h.Open(Tag.Code); h.Text(host); h.Close(Tag.Code); }
-            h.Close(Tag.Dd);
-            h.Close(Tag.Dl);
-        }
-        else
-        {
-            // no domain: no host name and so nothing to publish; one line that says what is needed, with the way to the settings (P-01)
-            h.Open(Tag.P); h.Class("muted"u8); h.T("sites.no_domain"); h.Text(" "); h.Open(Tag.A); h.Set(Attr.Href, "/settings"); h.T("sites.no_domain_link"); h.Close(Tag.A); h.Close(Tag.P);
-        }
 
-        if (host is not null && published && state == "none" && !route.Automatic) ByHand(ref h, host);
-        else if (host is not null && route.Automatic && published && state == "none") { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.route.ask_first_text"); h.Close(Tag.P); }
-        else if (route.Automatic && state != "none")
+        if (host is not null && state == "none") { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.route.ask_first_text"); h.Close(Tag.P); }
+        else if (state != "none")
         {
             h.Open(Tag.P); h.Class("muted"u8); h.T(RouteWords.LineKey(state)); h.Close(Tag.P);
             if (state == "refused" || (state == "asked" && route.Reason is { Length: > 0 })) new Notice(state == "refused" ? "danger" : "info", new T(RouteWords.ReasonKey(route.Reason))).Write(ref h);
-            if (state == "active" && route.CertificateUntil is { } until) { h.Open(Tag.P); h.Class("muted"u8); new SayAt("sites.route.cert_until", "date", until).Write(ref h); h.Close(Tag.P); }
         }
-        if (route.Automatic && route.Trouble is { } trouble) Trouble(ref h, trouble);
-        if (route.Automatic && route.PollStopped && RouteWords.Pending(route)) { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.route.trouble.stopped"); h.Close(Tag.P); }
+        if (route.Trouble is { } trouble) Trouble(ref h, trouble);
+        if (route.PollStopped && RouteWords.Pending(route)) { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.route.trouble.stopped"); h.Close(Tag.P); }
 
-        var ask = route.Automatic && published && state == "refused";
-        var askFirst = host is not null && route.Automatic && published && state == "none";
-        var check = route.Automatic && RouteWords.Pending(route);
+        var ask = state == "refused";
+        var askFirst = host is not null && state == "none";
+        var check = RouteWords.Pending(route);
         if (ask || askFirst || check)
         {
             h.Open(Tag.Div); h.Class("cluster"u8);
@@ -62,26 +66,25 @@ internal sealed class RouteStatus(Site site, RouteInfo route) : IComponent
             if (check) new PostButton(action, "sites.route.check") { Kind = ButtonKind.Quiet, Mini = false, IconName = Ic.Refresh, Name = "do", Value = "check" }.Write(ref h);
             h.Close(Tag.Div);
         }
-        h.Close(Tag.Div);
     }
 
-    /// <summary>Until the proxy app makes the route: the line to add by hand (host name, and where it has to point).</summary>
-    private void ByHand(ref Html h, string? host)
+    /// <summary>Until the proxy app makes the route: the line to add by hand (host name, and where it has to point), in the base's fold card so it stays closed until opened.</summary>
+    private sealed class ByHand(RouteInfo route, string host) : IComponent
     {
-        h.Open(Tag.Div); h.Class("notice"u8); h.Set(Attr.Role, "note");
-        Icon.Write(ref h, Ic.Info);
-        h.Open(Tag.Div); h.Class("notice-text"u8);
-        h.Open(Tag.P); h.T("sites.by_hand"); h.Close(Tag.P);
-        if (host is not null)
+        public void Write(ref Html h)
         {
+            h.Open(Tag.Div); h.Class("notice"u8); h.Set(Attr.Role, "note");
+            Icon.Write(ref h, Ic.Info);
+            h.Open(Tag.Div); h.Class("notice-text"u8);
+            h.Open(Tag.P); h.T("sites.by_hand"); h.Close(Tag.P);
             h.Open(Tag.P); h.Open(Tag.Code);
             if (route.SitesTarget is { } target) h.T("sites.by_hand_target", ("host", host), ("target", target));
             else h.T("sites.by_hand_route", ("host", host), ("port", route.SitesPort.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             h.Close(Tag.Code); h.Close(Tag.P);
             if (route.SitesTarget is null) { h.Open(Tag.P); h.T("sites.by_hand_port_hint"); h.Close(Tag.P); }
+            h.Close(Tag.Div);
+            h.Close(Tag.Div);
         }
-        h.Close(Tag.Div);
-        h.Close(Tag.Div);
     }
 
     private void Trouble(ref Html h, string trouble)

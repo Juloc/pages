@@ -11,7 +11,7 @@ public sealed class RouteWordsTests
 {
     private static readonly string[] States = ["none", "asked", "cert_pending", "active", "refused", "removing"];
     private static readonly string[] Reasons = ["not_in_grant", "name_not_allowed", "name_unavailable", "invalid_host", "mode_not_allowed", "limit_reached", "grant_disabled", "domain_disabled", "removed_by_owner", "apply_failed", "blocked_by_drift"];
-    private static readonly string[] Others = ["sites.route.ask", "sites.route.check", "sites.route.cert_until", "sites.route.trouble.busy", "sites.route.trouble.busy_soon", "sites.route.trouble.key", "sites.route.trouble.unreachable", "sites.route.trouble.unreachable_never", "sites.route.trouble.stopped"];
+    private static readonly string[] Others = ["sites.route.ask", "sites.route.check", "sites.route.trouble.busy", "sites.route.trouble.busy_soon", "sites.route.trouble.key", "sites.route.trouble.unreachable", "sites.route.trouble.unreachable_never", "sites.route.trouble.stopped"];
 
     private static string TextFile(string language)
     {
@@ -40,5 +40,25 @@ public sealed class RouteWordsTests
     public void The_text_for_a_name_that_is_not_free_is_the_one_the_owner_decided()
     {
         Assert.Contains("\nsites.route.reason.name_unavailable = Dieser Name ist beim Proxy nicht frei, wähle einen anderen.\n", TextFile("de").ReplaceLineEndings("\n"));
+    }
+
+    private static Site SiteOf(string state, string route) => new(Guid.NewGuid(), "blog", state, false, false, route, null, 0, 0, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+
+    [Theory]
+    [InlineData("draft", "none", false, "sites.draft", "accent")]
+    [InlineData("draft", "active", true, "sites.draft", "accent")]
+    [InlineData("published", "none", false, "sites.online", "ok")]
+    [InlineData("published", "refused", false, "sites.online", "ok")]
+    [InlineData("published", "active", true, "sites.online", "ok")]
+    [InlineData("published", "asked", true, "sites.online_coming", "accent")]
+    [InlineData("published", "cert_pending", true, "sites.online_coming", "accent")]
+    [InlineData("published", "none", true, "sites.online_missing", "danger")]
+    [InlineData("published", "refused", true, "sites.online_missing", "danger")]
+    [InlineData("published", "removing", true, "sites.online_missing", "danger")]
+    public void The_list_shows_one_badge_for_the_state_of_a_site(string state, string route, bool automatic, string key, string kind)
+    {
+        Assert.Equal((key, kind), RouteWords.ListState(SiteOf(state, route), automatic));
+        var sets = Texts.Load(typeof(PagesHost).Assembly);
+        Assert.All(Texts.Languages, l => Assert.True(sets[l].Has(key), $"no text '{key}' in '{l}'"));
     }
 }

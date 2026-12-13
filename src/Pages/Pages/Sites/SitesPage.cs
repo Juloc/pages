@@ -4,20 +4,22 @@ using Base.Ui;
 namespace Pages.Sites;
 
 /// <summary>
-/// The sites of the person (<c>/</c>): name, state, route, files and size, one bounded page by name (LIST-01). The name leads to the site. "New site" stands in the action bar (on a phone the pill's "+"), except where the empty state
+/// The sites of the person (<c>/</c>): name, state (one badge: draft, online, route coming or missing), files and size, one bounded page by name (LIST-01). The name leads to the site. "New site" stands in the action bar (on a phone the pill's "+"), except where the empty state
 /// already offers it as the first step.
 /// </summary>
 [Page("/", PagesHost.Perm.SitesRead)]
+[Budget(Calls = 1, Trips = 4)]     // ReadSites also asks the proxy settings (an old store with its own connection, fconns) to tell whether the proxy app is set up, see docs/DECISIONS.md
 public sealed class SitesPage(ReadSites read) : Page
 {
     private Page<Site> _list = new([], null);
     private bool _canWrite;
 
-    private static readonly Column<Site>[] Columns =
+    private bool _automatic;
+
+    private Column<Site>[] Columns =>
     [
         new("sites.col.name", static (ref Html h, Site s) => h.Text(s.Name)) { Link = static (ref Html h, Site s) => h.SetUrl(Attr.Href, "/sites/", s.Id), Wrap = true },
-        new("sites.col.state", static (ref Html h, Site s) => Badge.Write(ref h, RouteWords.PublishedKey(s), RouteWords.PublishedKind(s))),
-        new("sites.col.route", static (ref Html h, Site s) => Badge.Write(ref h, RouteWords.ChipKey(s.RouteState), RouteWords.ChipKind(s.RouteState))) { From = ColumnFrom.M },
+        new("sites.col.state", (ref Html h, Site s) => { var (key, kind) = RouteWords.ListState(s, _automatic); Badge.Write(ref h, key, kind); }),
         new("sites.col.files", static (ref Html h, Site s) => h.Plural("sites.files_count", s.Files)) { From = ColumnFrom.M, End = true },
         new("sites.col.size", static (ref Html h, Site s) => h.Bytes(s.Bytes)) { From = ColumnFrom.M, End = true },
     ];
@@ -27,7 +29,7 @@ public sealed class SitesPage(ReadSites read) : Page
         _canWrite = c.Allows(PagesHost.Perm.SitesWrite);
         var result = await c.Run(read, new SitesQuery(c.Query("after"), ReadSites.PageSize));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _list = result.Value;
+        (_list, _automatic) = (result.Value.Page, result.Value.Automatic);
     }
 
     public override void Define(PageBody page)
