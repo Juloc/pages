@@ -24,14 +24,14 @@ internal sealed class RouteStatus(Site site, RouteInfo route) : IComponent
     private static void StateLine(ref Html h, bool published, string? host)
     {
         h.Open(Tag.P); h.Class("state-line"u8);
-        Badge.Write(ref h, published ? "sites.online" : "sites.draft", published ? "ok" : "accent");
-        h.Text(" ");
+        // the words say the state; no chip in front, it would say it twice (review U-1)
         if (published && host is not null)
         {
             h.T("sites.online_at"); h.Text(" ");
             h.Open(Tag.A); h.Set(Attr.Href, SiteAddress.Url(host)); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.Open(Tag.Code); h.Text(host); h.Close(Tag.Code); h.Close(Tag.A);
         }
-        else if (!published) h.T("sites.draft_line");
+        else if (published) h.T("sites.online");
+        else h.T("sites.draft_line");
         h.Close(Tag.P);
         if (host is null) { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.no_domain"); h.Text(" "); h.Open(Tag.A); h.Set(Attr.Href, "/settings"); h.T("sites.no_domain_link"); h.Close(Tag.A); h.Close(Tag.P); }
     }

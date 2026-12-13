@@ -9,7 +9,6 @@
 /sites/{{select id from sites where name = 'blog'}}/rename
 /sites/{{select id from sites where name = 'blog'}}/delete
 /sites/{{select id from sites where name = 'blog'}}/new-file
-/sites/{{select id from sites where name = 'blog'}}/file?path=css%2Fsite.css
 /sites/{{select id from sites where name = 'blog'}}/move?path=css%2Fsite.css
 /sites/{{select id from sites where name = 'blog'}}/delete-file?path=css%2Fsite.css
 /sites/{{select id from sites where name = 'blog'}}/route
