@@ -3,7 +3,7 @@ using Base.Ui;
 namespace Pages.Sites;
 
 /// <summary>
-/// The question before a site is deleted for good (DIALOG-01). Deleting a site is a step-up (AUTH-15): the service asks for a fresh proof, the pipeline leads to the confirm page and, after the proof, runs this post again, so one press is enough.
+/// The question before a site is deleted for good (DIALOG-01). Deleting a site is a step-up (AUTH-15): the service asks for a fresh proof, the form of the dialog names the purpose (<c>Confirms</c>, decision 465), so its button is the confirmation and one press deletes without the confirm page.
 /// </summary>
 [Page("/sites/{id:guid}/delete", PagesHost.Perm.SitesWrite, MaxBody = 4096)]
 public sealed class SiteDeletePage(ReadSite read, DeleteSite delete) : Page
@@ -24,5 +24,5 @@ public sealed class SiteDeletePage(ReadSite read, DeleteSite delete) : Page
     }
 
     public override void Define(PageBody page) =>
-        page.Title("sites.delete_title").AddDialog(new Confirm("sites.delete_title", "sites.delete_text", "name", _site.Name, "common.delete", $"/sites/{_site.Id:D}/delete", $"/sites/{_site.Id:D}") { IconName = Ic.Trash });
+        page.Title("sites.delete_title").AddDialog(new ConfirmDialog("sites.delete_title", [new Muted(new Say("sites.delete_text", ("name", _site.Name)))], "common.delete", $"/sites/{_site.Id:D}/delete", $"/sites/{_site.Id:D}", problem: Form.Problem) { Confirms = "sites.delete" });
 }

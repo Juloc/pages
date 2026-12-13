@@ -14,7 +14,7 @@ namespace Pages.Sites;
 /// </summary>
 [Page("/sites/{id:guid}/upload", PagesHost.Perm.SitesWrite, MaxBody = SiteUploadPage.MaxBody, PostOnly = true, ResumeOnStepUp = false)]
 [Budget(Calls = 500, Trips = 2500)]     // one service call per file, at most UploadPaths' 500 files; every call is a few trips of the old store
-public sealed class SiteUploadPage(WriteSiteFile write) : Page
+public sealed class SiteUploadPage(WriteSiteFile write, ReadSiteFiles readFiles) : Page
 {
     public const int MaxBody = 100 * 1024 * 1024;
 
@@ -34,7 +34,12 @@ public sealed class SiteUploadPage(WriteSiteFile write) : Page
         IFormFileCollection files;
         try { files = (await c.Request.ReadFormAsync(c.Ct)).Files; }
         catch (InvalidDataException) { return PageResult.Fail(Error.Invalid("invalid", "The form could not be read.")); }
+        // what is there already, to tell which files an upload replaces (P-10)
+        var listed = await c.Run(readFiles, id);
+        if (!listed.Ok) return PageResult.From(listed.Error!);
+        var existing = listed.Value.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         var done = 0;
+        var replaced = 0;
         foreach (var (field, folder) in new[] { ("files", false), ("folder", true) })
         {
             var read = UploadPaths.Read(files, field, Limits);
@@ -47,10 +52,13 @@ public sealed class SiteUploadPage(WriteSiteFile write) : Page
                 var result = await c.Run(write, new SiteFileWrite(id, path, stream, up.File.Length));
                 if (!result.Ok) return done > 0 ? PageResult.Redirect("/sites/" + id.ToString("D"), "hint.uploaded_some", [("n", done)]) : Answer.Of(result.Error!);
                 done++;
+                if (existing.Remove(path)) replaced++;
             }
         }
         if (done == 0) return PageResult.Again(Error.Invalid("upload.none", "No file was chosen."));
-        return PageResult.Redirect("/sites/" + id.ToString("D"), "hint.uploaded", [("n", done)]);
+        return replaced > 0
+            ? PageResult.Redirect("/sites/" + id.ToString("D"), "hint.uploaded_replaced", [("n", done), ("r", replaced)])
+            : PageResult.Redirect("/sites/" + id.ToString("D"), "hint.uploaded", [("n", done)]);
     }
 
     public override void Define(PageBody page)

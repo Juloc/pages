@@ -60,4 +60,25 @@ public class SiteNameTests
     [Fact]
     public void The_default_list_is_generic_and_names_no_app_of_the_family() =>
         Assert.All(new[] { "caddy", "julos", "arr", "notes", "drive", "photos", "finance", "hub", "os" }, n => Assert.DoesNotContain(n, SiteNames.DefaultRefused));
+
+    [Theory]
+    [InlineData("Mein Kochbuch!", "mein-kochbuch")]
+    [InlineData("  Über uns  ", "ueber-uns")]
+    [InlineData("Größe & Maß", "groesse-mass")]
+    [InlineData("Schön_Blög", "schoen-bloeg")]
+    [InlineData("café", "cafe")]
+    [InlineData("my.site/2", "my-site-2")]
+    [InlineData("---a---b---", "a-b")]
+    [InlineData("!!!", "")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void A_wrong_name_gets_a_cleaned_suggestion(string? raw, string expected) => Assert.Equal(expected, SiteNames.Suggest(raw));
+
+    [Fact]
+    public void A_suggestion_is_never_longer_than_a_name_may_be_and_is_itself_a_good_name()
+    {
+        var suggested = SiteNames.Suggest(new string('a', 39) + " b c");
+        Assert.True(suggested.Length <= SiteNames.MaxLength);
+        Assert.Equal(suggested, SiteNames.Check(suggested, None, out _));
+    }
 }

@@ -35,6 +35,8 @@ public sealed class SiteEditPage(ReadSiteText read, WriteSiteFile write) : Page
         var address = "/sites/" + _id.ToString("D");
         const string id = "editor-form";
         page.TitleOf(_path).Back(address);
+        // the heading names the file in every size: "index.html bearbeiten" (P-08)
+        page.Add(new El(Tag.H2, new Say("files.edit_title", ("path", _path))));
         page.Add(new Form(address + "/edit?path=" + Uri.EscapeDataString(_path),
             new FormControl("text", "files.field.text", Form, ControlKind.Multiline, maxLength: (int)ReadSiteText.MaxBytes, start: _text).LabelHidden("files.editor_empty").Raw(),
             new El(Tag.Div,

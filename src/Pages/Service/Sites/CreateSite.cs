@@ -18,7 +18,9 @@ public sealed class CreateSite(SiteStore store, PagesSettingsStore settings) : S
     {
         var (name, code) = await settings.CheckNameAsync(c.In.Name, c.Ct);
         if (name is null) return PagesSettingsStore.NameError(code!);
-        var made = await store.CreateAsync(c.UserId, name, c.Ct);
+        // the start page speaks the language of the person: their own choice, else what the browser asked for (the page passes it)
+        var language = c.Caller.Language is "de" or "en" ? c.Caller.Language : c.In.Language;
+        var made = await store.CreateAsync(c.UserId, name, c.Ct, language);
         if (made.Ok) c.Wrote();
         return made;
     }

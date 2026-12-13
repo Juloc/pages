@@ -18,7 +18,7 @@ public sealed class SitesPage(ReadSites read) : Page
         new("sites.col.name", static (ref Html h, Site s) => h.Text(s.Name)) { Link = static (ref Html h, Site s) => h.SetUrl(Attr.Href, "/sites/", s.Id), Wrap = true },
         new("sites.col.state", static (ref Html h, Site s) => Badge.Write(ref h, RouteWords.PublishedKey(s), RouteWords.PublishedKind(s))),
         new("sites.col.route", static (ref Html h, Site s) => Badge.Write(ref h, RouteWords.ChipKey(s.RouteState), RouteWords.ChipKind(s.RouteState))) { From = ColumnFrom.M },
-        new("sites.col.files", static (ref Html h, Site s) => h.Number(s.Files)) { From = ColumnFrom.M, End = true },
+        new("sites.col.files", static (ref Html h, Site s) => h.Plural("sites.files_count", s.Files)) { From = ColumnFrom.M, End = true },
         new("sites.col.size", static (ref Html h, Site s) => h.Bytes(s.Bytes)) { From = ColumnFrom.M, End = true },
     ];
 

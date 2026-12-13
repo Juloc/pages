@@ -26,6 +26,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
     {
         _kit = await AppKit.StartAsync(background: false, b => b.Services.AddSingleton<IProxyClient>(sp => _proxy.Client(sp.GetRequiredService<IProxyConfigSource>())));
         (_admin, _token) = await _kit.AddPersonAsync("tester", "admin");
+        await Settings("example.com", "");                    // publishing needs a domain
     }
 
     public async ValueTask DisposeAsync() { if (_kit is not null) await _kit.DisposeAsync(); }

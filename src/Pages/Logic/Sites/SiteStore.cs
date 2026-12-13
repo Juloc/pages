@@ -25,10 +25,10 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
         db.FirstAsync($"select {Columns} from sites where user_id = $1 and id = $2", Read, ct, userId, id);
 
     /// <summary>Makes the site and its folder with the start template. A taken name is a conflict.</summary>
-    public async Task<Result<Site>> CreateAsync(Guid userId, string name, CancellationToken ct = default)
+    public async Task<Result<Site>> CreateAsync(Guid userId, string name, CancellationToken ct = default, string? language = null)
     {
         var id = Ids.New();
-        var (bytes, sha) = folders.CreateFromTemplate(id);
+        var (bytes, sha) = folders.CreateFromTemplate(id, language);
         try
         {
             return await db.InTransactionAsync<Result<Site>>(async (conn, tx) =>

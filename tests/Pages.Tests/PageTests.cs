@@ -157,6 +157,74 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task Without_a_domain_publishing_is_refused_and_the_page_offers_no_button_only_the_way_to_the_settings()
+    {
+        await Settings("", "");
+        var id = await MakeSite("nodomain", "<p>x</p>");
+        Refused(await Run(Svc<PublishSite>(), id), "domain_none");
+        Assert.Equal("draft", Ok(await Run(Svc<ReadSite>(), id)).State);
+        var html = await Text(await Page($"/sites/{id:D}"));
+        Assert.DoesNotContain("value=\"publish\"", html);
+        Assert.DoesNotContain("by hand", html);
+        Assert.Contains("href=\"/settings\"", html);
+        // with a domain it is offered and works, and the address is a link that opens in a new tab
+        await Settings("example.com", "");
+        Assert.Contains("value=\"publish\"", await Text(await Page($"/sites/{id:D}")));
+        await Publish(id);
+        var published = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains("href=\"https://nodomain.example.com/\"", published);
+        Assert.Contains("target=\"_blank\"", published);
+    }
+
+    [Theory]
+    [InlineData("blog.example.com", "https://blog.example.com/")]
+    [InlineData("blog.localhost", "http://blog.localhost/")]
+    [InlineData("localhost", "http://localhost/")]
+    [InlineData("blog.example.com:8081", "http://blog.example.com:8081/")]
+    public void The_address_of_a_site_is_https_except_for_a_local_test(string host, string url) => Assert.Equal(url, SiteAddress.Url(host));
+
+    [Fact]
+    public async Task A_preview_host_with_a_port_is_refused_at_the_field()
+    {
+        var refused = await PostForm("/settings", ("do", "sites"), ("domain", "example.com"), ("previewHost", "preview.example.com:8081"), ("sitesTarget", ""));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("keinen Port haben", await Text(refused));
+        Assert.Equal("", Ok(await Run(Svc<ReadPagesSettings>(), default)).PreviewHost);
+    }
+
+    [Fact]
+    public async Task The_delete_dialog_names_its_purpose_so_one_press_with_the_form_token_deletes_and_a_post_without_it_does_not()
+    {
+        var id = await MakeSite("gone", "<p>x</p>");
+        var url = $"/sites/{id:D}/delete";
+        var html = await Text(await Page(url));
+        Assert.Contains("name=\"_confirms\" value=\"sites.delete\"", html);
+        var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(token);
+
+        HttpRequestMessage Press(bool withToken)
+        {
+            var fields = new List<KeyValuePair<string, string>> { new("_confirms", "sites.delete") };
+            if (withToken) fields.Add(new("_token", token));
+            var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields) };
+            req.Headers.Add("Cookie", SessionCookie);
+            req.Headers.Add("Origin", "http://localhost");
+            req.Headers.Add("Sec-Fetch-Site", "same-origin");
+            return req;
+        }
+
+        // without the form token nothing is deleted
+        Assert.Equal(HttpStatusCode.Forbidden, (await _kit.Client.SendAsync(Press(false))).StatusCode);
+        Ok(await Run(Svc<ReadSite>(), id));
+
+        // one press with the token deletes, no confirm page
+        var done = await _kit.Client.SendAsync(Press(true));
+        Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
+        Assert.Equal("/", done.Headers.Location!.OriginalString);
+        Assert.False((await Run(Svc<ReadSite>(), id)).Ok);
+    }
+
+    [Fact]
     public async Task Deleting_a_site_asks_for_a_proof_first_and_the_site_stays()
     {
         var id = await MakeSite("keep", "<p>x</p>");

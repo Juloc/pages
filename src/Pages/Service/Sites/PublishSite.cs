@@ -6,14 +6,15 @@ using Pages.Serving;
 
 namespace Pages.Sites;
 
-/// <summary>Publishes a site: it is served at once, and (with the proxy client on) its route is asked for.</summary>
+/// <summary>Publishes a site: it is served at once, and (with the proxy client on) its route is asked for. Without a domain a site has no address, so it is refused (<c>domain_none</c>).</summary>
 [NoTool("a page's own service; the tool door for sites is not built")]
-public sealed class PublishSite(SiteStore store, AuditStore audit) : Service<Guid, Site>
+public sealed class PublishSite(SiteStore store, PagesSettingsStore settings, AuditStore audit) : Service<Guid, Site>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);
 
     protected override async ValueTask<Result<Site>> Run(Call<Guid> c)
     {
+        if (string.IsNullOrEmpty((await settings.ReadAsync(c.Ct)).Domain)) return Error.Conflict("domain_none", "No domain is set.");
         if (await store.SetStateAsync(c.UserId, c.In, true, c.Ct) is not { } site) return Error.NotFound();
         c.Wrote();
         await audit.AddAsync(c.Caller.Name, "site.publish", c.Client.Address, site.Name, c.Ct);

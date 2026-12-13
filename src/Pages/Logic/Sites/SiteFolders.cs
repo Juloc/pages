@@ -5,14 +5,17 @@ public sealed class SiteFolders(string root)
 {
     public const string TemplateFile = "index.html";
 
-    public const string Template =
-        """
+    /// <summary>The start page in the language of the person who makes the site: German for <c>de</c>, English otherwise (P-09).</summary>
+    public static string TemplateFor(string? language) => language == "de" ? Page("de", "Hier entsteht etwas") : Page("en", "Something is coming here");
+
+    private static string Page(string lang, string text) =>
+        $$"""
         <!doctype html>
-        <html lang="en">
+        <html lang="{{lang}}">
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Something is coming here</title>
+        <title>{{text}}</title>
         <style>
         html { color-scheme: light dark; }
         body { font: 1.1rem/1.6 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; text-align: center; }
@@ -21,8 +24,7 @@ public sealed class SiteFolders(string root)
         </head>
         <body>
         <main>
-        <h1>Something is coming here</h1>
-        <p>Hier entsteht etwas.</p>
+        <h1>{{text}}</h1>
         </main>
         </body>
         </html>
@@ -37,11 +39,11 @@ public sealed class SiteFolders(string root)
     public string Of(Guid siteId) => Path.Combine(Root, siteId.ToString("N"));
 
     /// <summary>Makes the folder with the start template; returns the template file's facts for the index.</summary>
-    public (long Bytes, byte[] Sha256) CreateFromTemplate(Guid siteId)
+    public (long Bytes, byte[] Sha256) CreateFromTemplate(Guid siteId, string? language = null)
     {
         var dir = Of(siteId);
         Directory.CreateDirectory(dir);
-        var bytes = System.Text.Encoding.UTF8.GetBytes(Template);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(TemplateFor(language));
         File.WriteAllBytes(Path.Combine(dir, TemplateFile), bytes);
         return (bytes.Length, System.Security.Cryptography.SHA256.HashData(bytes));
     }
