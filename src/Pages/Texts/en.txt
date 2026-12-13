@@ -73,6 +73,7 @@ settings.preview_host_hint = A host name of its own that shows drafts, for examp
 err.preview_none = No preview host is set. Set one in the settings.
 err.domain_none = No domain is set yet. Set it in the settings, then the site can be published.
 form.error.preview_port = The preview host must not have a port: the preview always opens https on the usual port.
+form.error.own_host = The app itself is reached at this host: sites or the preview there would lock you out. Choose another one.
 history.site.publish = Site published
 history.site.unpublish = Site taken back
 history.site.delete = Site deleted
