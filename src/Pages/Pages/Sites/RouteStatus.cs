@@ -6,7 +6,7 @@ namespace Pages.Sites;
 /// What a site page says about the route at the proxy: the state as a chip, the host name, the line that tells what happens, the reason a refusal gave, the certificate date, the proxy's trouble, and the buttons "Ask again" and "Check now".
 /// It is the inside of the page's <see cref="LiveRegion"/> and the answer of <see cref="SiteRoutePart"/> (the same markup, so the region replaces what changed and nothing else). Without script the page shows the state of its load.
 /// </summary>
-internal sealed class RouteStatus(Site site, RouteInfo route) : IComponent
+public sealed class RouteStatus(Site site, RouteInfo route, bool canWrite) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -58,7 +58,8 @@ internal sealed class RouteStatus(Site site, RouteInfo route) : IComponent
         var ask = state == "refused";
         var askFirst = host is not null && state == "none";
         var check = RouteWords.Pending(route);
-        if (ask || askFirst || check)
+        // the buttons post to services that need the right to write (review U-10)
+        if (canWrite && (ask || askFirst || check))
         {
             h.Open(Tag.Div); h.Class("cluster"u8);
             if (ask) new PostButton(action, "sites.route.ask") { Kind = ButtonKind.Outline, Mini = false, IconName = Ic.Refresh, Name = "do", Value = "ask" }.Write(ref h);

@@ -60,7 +60,6 @@ sites.by_hand_target = {host} → {target}
 sites.by_hand_port_hint = From outside, use the port your stack publishes for the sites port. Enter the address in the settings under “Sites target” and it shows here.
 settings.sites_target = Sites target
 settings.sites_target_hint = The address where the proxy reaches the sites port, for example server:8091. Only used for the hint on each site.
-sites.preview_none = No preview: set a preview host in the settings. A preview needs a host of its own, because a site must work at the root of its host.
 sites.route.none = No route
 sites.route.asked = Route asked
 sites.route.active = Route active

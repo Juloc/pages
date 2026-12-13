@@ -61,4 +61,25 @@ public sealed class RouteWordsTests
         var sets = Texts.Load(typeof(PagesHost).Assembly);
         Assert.All(Texts.Languages, l => Assert.True(sets[l].Has(key), $"no text '{key}' in '{l}'"));
     }
+
+    private static string Render(IComponent part)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        var h = new Html(buffer, Texts.Load(typeof(PagesHost).Assembly)["en"]);
+        part.Write(ref h);
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static readonly RouteInfo Refused = new("refused", "blog.example.com", 8081, false, Automatic: true, Want: "present", Reason: "name_unavailable");
+
+    [Fact]
+    public void The_buttons_of_the_route_show_only_with_the_right_to_write()
+    {
+        var site = SiteOf("published", "refused");
+        Assert.Contains("value=\"ask\"", Render(new RouteStatus(site, Refused, canWrite: true)));
+        var reader = Render(new RouteStatus(site, Refused, canWrite: false));
+        Assert.DoesNotContain("value=\"ask\"", reader);
+        Assert.DoesNotContain("<form", reader);
+        Assert.Contains("name is not free", reader);          // the reason itself stays
+    }
 }

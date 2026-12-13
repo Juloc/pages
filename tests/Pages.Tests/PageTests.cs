@@ -245,6 +245,8 @@ public sealed partial class PipelineTests
         Assert.Contains("Draft, only you can see it.", draft);
         Assert.DoesNotContain("No route", draft);
         Assert.DoesNotContain("by hand", draft);
+        Assert.DoesNotContain("preview host", draft, StringComparison.OrdinalIgnoreCase);       // the settings page explains the preview host, not the site page (review U-5)
+        Assert.DoesNotContain("root of its host", draft);
 
         await Publish(id);
         var published = await Text(await Page($"/sites/{id:D}"));
