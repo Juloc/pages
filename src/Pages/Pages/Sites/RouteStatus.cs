@@ -24,13 +24,24 @@ internal sealed class RouteStatus(Site site, RouteInfo route) : IComponent
         {
             h.Open(Tag.Dl); h.Class("facts"u8);
             h.Open(Tag.Dt); h.T("sites.host"); h.Close(Tag.Dt);
-            h.Open(Tag.Dd); h.Open(Tag.Code); h.Text(host); h.Close(Tag.Code); h.Close(Tag.Dd);
+            h.Open(Tag.Dd);
+            if (published)
+            {
+                // the address opens the site in a new tab (P-03)
+                h.Open(Tag.A); h.Set(Attr.Href, SiteAddress.Url(host)); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.Open(Tag.Code); h.Text(host); h.Close(Tag.Code); h.Close(Tag.A);
+            }
+            else { h.Open(Tag.Code); h.Text(host); h.Close(Tag.Code); }
+            h.Close(Tag.Dd);
             h.Close(Tag.Dl);
         }
-        else { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.no_domain"); h.Close(Tag.P); }
+        else
+        {
+            // no domain: no host name and so nothing to publish; one line that says what is needed, with the way to the settings (P-01)
+            h.Open(Tag.P); h.Class("muted"u8); h.T("sites.no_domain"); h.Text(" "); h.Open(Tag.A); h.Set(Attr.Href, "/settings"); h.T("sites.no_domain_link"); h.Close(Tag.A); h.Close(Tag.P);
+        }
 
-        if (published && state == "none" && !route.Automatic) ByHand(ref h, host);
-        else if (route.Automatic && published && state == "none") { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.route.ask_first_text"); h.Close(Tag.P); }
+        if (host is not null && published && state == "none" && !route.Automatic) ByHand(ref h, host);
+        else if (host is not null && route.Automatic && published && state == "none") { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.route.ask_first_text"); h.Close(Tag.P); }
         else if (route.Automatic && state != "none")
         {
             h.Open(Tag.P); h.Class("muted"u8); h.T(RouteWords.LineKey(state)); h.Close(Tag.P);
@@ -41,7 +52,7 @@ internal sealed class RouteStatus(Site site, RouteInfo route) : IComponent
         if (route.Automatic && route.PollStopped && RouteWords.Pending(route)) { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.route.trouble.stopped"); h.Close(Tag.P); }
 
         var ask = route.Automatic && published && state == "refused";
-        var askFirst = route.Automatic && published && state == "none";
+        var askFirst = host is not null && route.Automatic && published && state == "none";
         var check = route.Automatic && RouteWords.Pending(route);
         if (ask || askFirst || check)
         {
