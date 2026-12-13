@@ -161,6 +161,10 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/move?path=logo.png", ("to", "img/logo.png"))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm($"/sites/{id:D}/move?path=img/logo.png", ("to", "../x"))).StatusCode);
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/new-file", ("path", "css/site.css"))).StatusCode);
+        // a new file never replaces an existing one: the form comes again with the error and nothing changed
+        var taken = await PostForm($"/sites/{id:D}/new-file", ("path", "index.html"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, taken.StatusCode);
+        Assert.Equal("<p>a</p>\n<p>b</p>", await File.ReadAllTextAsync(Ok(await Run(Svc<ReadSiteFile>(), new SitePath(id, "index.html"))).FullPath));
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/delete-file?path=img/logo.png")).StatusCode);
         Assert.Equal(new[] { "css/site.css", "index.html" }, (await PathsOf(id)).Order().ToArray());
     }

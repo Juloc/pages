@@ -18,7 +18,7 @@ public sealed class SiteNewFilePage(WriteSiteFile write) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var id = c.RouteGuid("id") ?? Guid.Empty;
-        var result = await c.Run(write, new SiteFileWrite(id, form.Get("path"), new MemoryStream([]), 0));
+        var result = await c.Run(write, new SiteFileWrite(id, form.Get("path"), new MemoryStream([]), 0, CreateOnly: true));
         if (result.Ok)
             return ContentTypes.IsText(result.Value.Type)
                 ? PageResult.Redirect("/sites/" + id.ToString("D") + "/edit?path=" + Uri.EscapeDataString(result.Value.Path), "hint.file_made")

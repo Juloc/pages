@@ -20,7 +20,7 @@ public sealed class ReadSiteText(SiteStore store, SiteFileStore files) : Service
     {
         var clean = SitePaths.Normalize(c.In.Path)!;
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        if (await files.OpenAsync(c.In.Id, clean, c.Ct) is not { } open) return Error.NotFound();
+        if (await files.OpenAsync(c.UserId, c.In.Id, clean, c.Ct) is not { } open) return Error.NotFound();
         if (open.File.Bytes > MaxBytes || !ContentTypes.IsText(ContentTypes.For(clean))) return Error.Invalid("not_editable", "This file cannot be edited here.");
         return new SiteText(clean, await File.ReadAllTextAsync(open.FullPath, c.Ct));
     }

@@ -13,5 +13,5 @@ public sealed class ReadSiteFiles(SiteStore store, SiteFileStore files) : Servic
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesRead);
 
     protected override async ValueTask<Result<IReadOnlyList<SiteFile>>> Run(Call<Guid> c) =>
-        await store.FindAsync(c.UserId, c.In, c.Ct) is null ? Error.NotFound() : await files.ListAsync(c.In, c.Ct);
+        await store.FindAsync(c.UserId, c.In, c.Ct) is null ? Error.NotFound() : await files.ListAsync(c.UserId, c.In, c.Ct);
 }

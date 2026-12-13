@@ -13,7 +13,7 @@ public sealed record PreviewAsk(Guid Id, string Scheme);
 public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
 public sealed record MoveRequest(Guid Id, string? From, string? To);
 public sealed record SitePath(Guid Id, string? Path);
-public sealed record SiteFileWrite(Guid Id, string? Path, Stream Body, long? Length);
+public sealed record SiteFileWrite(Guid Id, string? Path, Stream Body, long? Length, bool CreateOnly = false);
 public sealed record SiteText(string Path, string Text);
 public sealed record SiteFileOpen(string FullPath, SiteFile File);
 
