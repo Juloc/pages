@@ -15,7 +15,7 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 ## Next step
 
 1. User test of every page at 375/768/1440, light and dark, also in the JulOS window; faults in `docs/USER-TEST-2026-12-12.md`, fixed in rounds on `dev`.
-2. Sync the base to 2.0.0 when it is released (not yet on 2026-12-13, newest tag dev.74), then make the pictures again (`dev/screenshots.sh`).
+2. Base synced to 2.0.0 (2026-12-13, branch sync/base-2.0.0, not merged); next: make the pictures again (`dev/screenshots.sh`).
 3. The release (1.0; `dev` into `main`, tag, GitHub Release) and the deploy: only with the owner's yes. **Keep the stack's password file and back up the volume first** (the live database has a random password in its volume, `BASE_DB_PASSWORD_FILE`; the new Compose files carry `POSTGRES_PASSWORD: app`, so a careless update locks the app out of its database).
 4. `docs/MOVE-1.0.md` and `docs/migration-1.0.md` go away with the release.
 
