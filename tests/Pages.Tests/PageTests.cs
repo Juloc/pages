@@ -127,7 +127,7 @@ public sealed partial class PipelineTests
         // the third page starts after the last row of the second (40 rows a page)
         var html = await Text(await Page($"/sites/{id:D}?after=f079.txt"));
         Assert.Contains("f080.txt", html);
-        Assert.DoesNotContain("f079.txt", html);
+        Assert.DoesNotContain(">f079.txt<", html);                 // no row for it (the links carry it as after=)
         Assert.Contains($"/sites/{id:D}/edit?path=f080.txt&amp;after=f079.txt", html);
         Assert.Contains($"/sites/{id:D}/delete-file?path=f080.txt&amp;after=f079.txt", html);
         Assert.Contains($"/sites/{id:D}/move?path=f080.txt&amp;after=f079.txt", html);
@@ -137,7 +137,7 @@ public sealed partial class PipelineTests
         // an after that no file has (it was moved or deleted) starts at the next path in order; a value that is no path is the first page
         var gone = await Text(await Page($"/sites/{id:D}?after=f0795.txt"));
         Assert.Contains("f080.txt", gone);
-        Assert.DoesNotContain("f079.txt", gone);
+        Assert.DoesNotContain(">f079.txt<", gone);
         Assert.Contains("f000.txt", await Text(await Page($"/sites/{id:D}?after=../x")));
         // the dialogs and the editor go back to that page, and a post answers with it
         var del = await Text(await Page($"/sites/{id:D}/delete-file?path=f080.txt&after=f079.txt"));
@@ -209,8 +209,8 @@ public sealed partial class PipelineTests
         var stopped = await Upload(id, ("files", "a.txt", small), ("files", "big.bin", new byte[51 * 1024 * 1024]), ("files", "c.txt", small));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, stopped.StatusCode);
         var html = await Text(stopped);
-        Assert.Contains("larger than 50 MB", html);
-        Assert.Contains("Uploaded before it stopped: 1", html);
+        Assert.Contains("größer als 50 MB", html);                 // the test client asks in German (html lang="de")
+        Assert.Contains("Vorher hochgeladen: 1", html);
         Assert.Contains("big.bin", html);
         Assert.Equal(new[] { "a.txt", "index.html" }, (await PathsOf(id)).Order().ToArray());
     }

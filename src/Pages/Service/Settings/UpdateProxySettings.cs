@@ -25,7 +25,7 @@ public sealed class UpdateProxySettings(ProxySettingsStore settings, ProxyStatus
         var current = await settings.GetAsync(c.Ct);
         var url = string.IsNullOrWhiteSpace(c.In.Url) ? null : ProxyUrl.Normalize(c.In.Url);
         var enabled = c.In.Enabled ?? false;
-        var drop = current.Key is not null && !ProxyUrl.SameServer(current.Url, url);
+        var drop = current.Key is not null && current.Url is not null && !ProxyUrl.SameServer(current.Url, url);   // a key saved before any address was given belongs to no server yet
         if (drop) enabled = false;
         if (enabled && (url is null || current.Key is null)) return Error.Invalid("proxy.incomplete", "The address and the key are needed before it can be switched on.");
         await settings.SaveAsync(url, null, enabled, c.Ct, dropKey: drop);

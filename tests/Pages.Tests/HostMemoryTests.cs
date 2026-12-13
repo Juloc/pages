@@ -84,6 +84,7 @@ public sealed class HostMemoryTests
         var callers = Enumerable.Range(0, 50).Select(_ => flight.GetAsync(Slow)).ToList();
         Assert.All(await Task.WhenAll(callers), v => Assert.Equal("v1", v));   // the old value while the one refresh runs
         again.SetResult();
+        for (var i = 0; i < 200 && Volatile.Read(ref reads) < 2; i++) await Task.Delay(10);   // the refresh runs on the pool: wait for it to start
         Assert.Equal(2, reads);
         for (var i = 0; i < 200 && await flight.GetAsync(Load) != "v2"; i++) await Task.Delay(10);
         Assert.Equal("v2", await flight.GetAsync(Load));
