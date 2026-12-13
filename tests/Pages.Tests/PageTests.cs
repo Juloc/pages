@@ -157,6 +157,38 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task The_delete_dialog_names_its_purpose_so_one_press_with_the_form_token_deletes_and_a_post_without_it_does_not()
+    {
+        var id = await MakeSite("gone", "<p>x</p>");
+        var url = $"/sites/{id:D}/delete";
+        var html = await Text(await Page(url));
+        Assert.Contains("name=\"_confirms\" value=\"sites.delete\"", html);
+        var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(token);
+
+        HttpRequestMessage Press(bool withToken)
+        {
+            var fields = new List<KeyValuePair<string, string>> { new("_confirms", "sites.delete") };
+            if (withToken) fields.Add(new("_token", token));
+            var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields) };
+            req.Headers.Add("Cookie", SessionCookie);
+            req.Headers.Add("Origin", "http://localhost");
+            req.Headers.Add("Sec-Fetch-Site", "same-origin");
+            return req;
+        }
+
+        // without the form token nothing is deleted
+        Assert.Equal(HttpStatusCode.Forbidden, (await _kit.Client.SendAsync(Press(false))).StatusCode);
+        Ok(await Run(Svc<ReadSite>(), id));
+
+        // one press with the token deletes, no confirm page
+        var done = await _kit.Client.SendAsync(Press(true));
+        Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
+        Assert.Equal("/", done.Headers.Location!.OriginalString);
+        Assert.False((await Run(Svc<ReadSite>(), id)).Ok);
+    }
+
+    [Fact]
     public async Task Deleting_a_site_asks_for_a_proof_first_and_the_site_stays()
     {
         var id = await MakeSite("keep", "<p>x</p>");

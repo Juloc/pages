@@ -90,6 +90,6 @@ public sealed class SettingsPage(ReadPagesSettings readSites, ReadProxySettings 
                 new HiddenField("do", "key"),
                 new FormControl("key", "settings.proxy.key", Form, ControlKind.Password, maxLength: 300).Raw().Hints("off").Hint(_proxy.KeySet ? "settings.proxy.key_hint_set" : "settings.proxy.key_hint"),
                 _proxy.KeySet ? new El(Tag.P, new Say("settings.proxy.key_kept", ("id", _proxy.KeyId ?? ""))).Class("muted") : new El(Tag.Div),
-                new El(Tag.Div, new Button("settings.proxy.key_save", ButtonKind.Tonal) { IconName = Ic.Key }).Class("form-actions")) { Id = "key" }));
+                new El(Tag.Div, new Button("settings.proxy.key_save", ButtonKind.Tonal) { IconName = Ic.Key }).Class("form-actions")) { Id = "key", Confirms = "pages.proxy_key" }));
     }
 }
