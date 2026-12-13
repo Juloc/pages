@@ -22,27 +22,29 @@ public sealed partial class SitePage
                 new FileDrop(address + "/upload", "folder") { Folder = true, Id = "drop-folder", HintKey = "files.drop_hint_folder", SubmitKey = "files.upload_folder" }).Class("drops"));
         Column<SiteFile>[] columns =
         [
-            new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, FileAddress(address, f)) },
+            new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, address + (CanEdit(f) ? "/edit" : "/download") + "?path=" + Uri.EscapeDataString(f.Path)) },
             new("app.files.col.size", static (ref Html h, SiteFile f) => h.Bytes(f.Bytes)) { End = true },
         ];
-        parts.Add(new Table<SiteFile>(_files, columns, "files.none") { LabelKey = "app.files.title", Actions = (ref Html h, SiteFile f) => RowActions(ref h, f, address) });
+        parts.Add(new Table<SiteFile>(_files, columns, "files.none") { LabelKey = "app.files.title", ShowActionsOnPhone = true, Actions = (ref Html h, SiteFile f) => RowActions(ref h, f, address) });
         parts.Add(new Pager(_next is { } next ? address + "?after=" + Uri.EscapeDataString(next) : null));
         return new El(Tag.Div, [.. parts]).Class("stack");
     }
 
     private static string Tone(long value, long max) => value * 100 >= max * 95 ? "danger" : value * 100 >= max * 80 ? "warn" : "";
 
-    internal static string FileAddress(string address, SiteFile f) => address + "/file?path=" + Uri.EscapeDataString(f.Path);
+    private bool CanEdit(SiteFile f) => _canWrite && ContentTypes.IsText(f.Type) && f.Bytes <= ReadSiteText.MaxBytes;
 
     private void RowActions(ref Html h, SiteFile f, string address)
     {
         var q = "?path=" + Uri.EscapeDataString(f.Path);
-        if (ContentTypes.IsText(f.Type) && f.Bytes <= ReadSiteText.MaxBytes && _canWrite) FileRowActions.Link(ref h, address + "/edit" + q, "common.edit", Ic.Edit);
-        FileRowActions.Link(ref h, address + "/download" + q, "app.files.download", "download");
+        var items = new List<MenuItem>();
+        if (CanEdit(f)) items.Add(MenuItem.Link("common.edit", address + "/edit" + q, Ic.Edit));
+        items.Add(MenuItem.Link("app.files.download", address + "/download" + q, "download"));
         if (_canWrite)
         {
-            FileRowActions.Link(ref h, address + "/move" + q, "files.rename", "folder");
-            FileRowActions.Link(ref h, address + "/delete-file" + q, "common.delete", Ic.Trash, danger: true);
+            items.Add(MenuItem.Link("files.rename", address + "/move" + q, "folder"));
+            items.Add(MenuItem.Link("common.delete", address + "/delete-file" + q, Ic.Trash, danger: true));
         }
+        new Menu("files.more", [.. items]).Write(ref h);
     }
 }
