@@ -27,7 +27,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
         var (bytes, sha) = folders.CreateFromTemplate(id, language);
         try
         {
-            return await db.InTransactionAsync<Result<Site>>(async (conn, tx) =>
+            var made = await db.InTransactionAsync<Result<Site>>(async (conn, tx) =>
             {
                 await using var cmd = conn.Cmd(tx, $"insert into sites (id, user_id, name, bytes, files) values ($1, $2, $3, $4, 1) returning {Columns}", id, userId, name, bytes);
                 await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -38,6 +38,8 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
                     id, SiteFolders.TemplateFile, bytes, ContentTypes.For(SiteFolders.TemplateFile), sha);
                 return site;
             }, ct);
+            directory.Invalidate();   // the app port's memory of hosts must learn the new site's host at once (gate review G-3)
+            return made;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
         {

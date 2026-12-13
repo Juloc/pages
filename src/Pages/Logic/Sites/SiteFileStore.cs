@@ -90,7 +90,8 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
                     }
                 }
                 var type = ContentTypes.For(path);
-                if (old is not null && File.Exists(target)) { File.Move(target, backup); kept = true; }
+                // a copy, not a move: the old file stays served until the one atomic rename below replaces it (gate review G-1)
+                if (old is not null && File.Exists(target)) { File.Copy(target, backup); kept = true; }
                 // the body is in: from here on the request cannot cut the booking in two (the file in place, the index not); a token of our own
                 using var own = new CancellationTokenSource(TimeSpan.FromMinutes(1));
                 var bt = own.Token;
@@ -111,7 +112,8 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
             catch when (!committed)
             {
                 if (File.Exists(temp)) File.Delete(temp);
-                if (kept) File.Move(backup, target, overwrite: true);       // the old file comes back
+                if (kept && placed) File.Move(backup, target, overwrite: true);   // the new file was placed: the old one comes back
+                else if (kept) File.Delete(backup);                                 // the old file never left
                 else if (placed) File.Delete(target);
                 PruneEmptyParents(dir, target);
                 throw;
