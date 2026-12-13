@@ -21,6 +21,9 @@ public sealed class MemoryRouteStore : IRouteStore
     /// <summary>What SiteStore does when a site is taken back.</summary>
     public void Unpublish(string name) { var r = Site(name); r.Want = r.State == "none" || (r.Want == "present" && r.Since is null) ? "none" : "absent"; }
 
+    /// <summary>What SiteStore does when a published site is renamed: the new name asks again.</summary>
+    public void Rename(string from, string to) { var r = Site(from); (r.Name, r.Want, r.State, r.Note, r.Since, r.CertUntil) = (to, "present", "asked", null, null, null); }
+
     public Task<string?> DomainAsync(CancellationToken ct) => Task.FromResult(Domain);
 
     public Task<RouteWork?> NextChangeAsync(DateTimeOffset now, bool deletes, CancellationToken ct)
@@ -36,7 +39,7 @@ public sealed class MemoryRouteStore : IRouteStore
         }
         foreach (var s in Sites.Where(s => s.Want == "present" && s.Since is null).OrderBy(s => s.UpdatedAt).ToList())
         {
-            if (RouteHosts.Of(s.Name, Domain) is { } h) return Task.FromResult<RouteWork?>(new(WorkKind.Put, h, s.Id));
+            if (RouteHosts.Of(s.Name, Domain) is { } h) return Task.FromResult<RouteWork?>(new(WorkKind.Put, h, s.Id, s.Name));
             s.Want = s.State = "none";
         }
         return Task.FromResult<RouteWork?>(null);
@@ -46,17 +49,17 @@ public sealed class MemoryRouteStore : IRouteStore
         Task.FromResult<IReadOnlyList<TrackedSite>>(Sites.Where(s => s.Want != "none" || s.State == "removing").Select(s => new TrackedSite(s.Id, s.Name, s.Want, s.State, s.Since)).ToList());
 
     private Row By(Guid id) => Sites.Single(s => s.Id == id);
-    public Task SetAnswerAsync(Guid id, ProxyRoute route, DateTimeOffset now, CancellationToken ct)
+    public Task SetAnswerAsync(Guid id, string name, ProxyRoute route, DateTimeOffset now, CancellationToken ct)
     {
         var s = By(id);
-        if (s.Want != "present") return Task.CompletedTask;
+        if (s.Want != "present" || s.Name != name) return Task.CompletedTask;
         (s.State, s.Note, s.Since, s.CertUntil) = (route.State, route.Reason, route.Since ?? now, route.Certificate is { State: "valid" } c ? c.NotAfter : null);
         return Task.CompletedTask;
     }
-    public Task SetRefusedAsync(Guid id, string reason, DateTimeOffset now, CancellationToken ct)
+    public Task SetRefusedAsync(Guid id, string name, string reason, DateTimeOffset now, CancellationToken ct)
     {
         var s = By(id);
-        if (s.Want == "present") (s.State, s.Note, s.Since, s.CertUntil) = ("refused", reason, now, null);
+        if (s.Want == "present" && s.Name == name) (s.State, s.Note, s.Since, s.CertUntil) = ("refused", reason, now, null);
         return Task.CompletedTask;
     }
     public Task SetRemovingAsync(Guid id, DateTimeOffset now, CancellationToken ct) { var s = By(id); if (s.Want == "absent") (s.State, s.Note) = ("removing", null); return Task.CompletedTask; }
@@ -109,6 +112,32 @@ public sealed class RouteEngineTests
         Assert.Equal(FakeProxy.Door + "/routes/blog.example.com", put.Path);
         Assert.Equal("{\"protected\":false}", put.Body);
         Assert.All(_proxy.Requests, r => Assert.Equal("Bearer " + FakeProxy.Key, r.Authorization));
+    }
+
+    [Fact]
+    public async Task A_rename_during_the_ask_is_not_taken_for_a_refusal_and_the_new_name_is_asked()
+    {
+        _store.Ask("a");
+        _proxy.During = (m, path) => { if (m == "PUT" && path.EndsWith("/a.example.com")) _store.Rename("a", "b"); };
+        await Run(TimeSpan.FromMinutes(3), advanceProxyEvery: TimeSpan.FromSeconds(20));
+        Assert.Equal(1, _proxy.Requests.Count(r => r.Method == "PUT" && r.Path.EndsWith("/b.example.com")));
+        Assert.Contains(_store.Site("b").State, new[] { "asked", "cert_pending", "active" });
+        Assert.NotEqual("removed_by_owner", _store.Site("b").Note);
+    }
+
+    [Fact]
+    public async Task A_rename_during_the_list_is_not_taken_for_a_route_removed_by_the_owner()
+    {
+        var a = _store.Ask("a");
+        await Run(TimeSpan.FromSeconds(10));                                        // asked, answered, a is in the list
+        Assert.NotNull(a.Since);
+        _proxy.Routes.Remove("a.example.com");                                      // the list will not hold it
+        _proxy.During = (m, path) => { if (m == "GET" && path.EndsWith("/routes")) { _proxy.During = null; _store.Rename("a", "b"); } };
+        _signal.RequestPoll();
+        await Run(TimeSpan.FromMinutes(3), advanceProxyEvery: TimeSpan.FromSeconds(20));
+        Assert.Equal(1, _proxy.Requests.Count(r => r.Method == "PUT" && r.Path.EndsWith("/b.example.com")));
+        Assert.NotEqual("removed_by_owner", _store.Site("b").Note);
+        Assert.NotEqual("refused", _store.Site("b").State);
     }
 
     [Fact]

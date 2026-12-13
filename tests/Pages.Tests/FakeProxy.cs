@@ -33,6 +33,8 @@ public sealed class FakeProxy : HttpMessageHandler
     public Func<HttpRequestMessage, HttpResponseMessage>? Always { get; set; }
     /// <summary>Every DELETE answers 429 with this many seconds (the daily limit).</summary>
     public int? DeleteLimit { get; set; }
+    /// <summary>Runs inside every request, before it is answered (method, path): something that happens at the app while the call is under way.</summary>
+    public Action<string, string>? During { get; set; }
 
     public int Count(string method) => Requests.Count(r => r.Method == method);
     public void Script(Func<HttpRequestMessage, HttpResponseMessage> next) => _script.Enqueue(next);
@@ -59,6 +61,7 @@ public sealed class FakeProxy : HttpMessageHandler
         var body = request.Content?.ReadAsStringAsync(ct).Result;
         var path = request.RequestUri!.AbsolutePath;
         Requests.Add(new Seen(request.Method.Method, path, request.Headers.Authorization?.ToString(), body, request.RequestUri.Authority));
+        During?.Invoke(request.Method.Method, path);
         if (_script.Count > 0) return Task.FromResult(_script.Dequeue()(request));
         if (Always is not null) return Task.FromResult(Always(request));
         return Task.FromResult(Handle(request, path, body));
