@@ -74,6 +74,7 @@ public static class PagesHost
         builder.Services.AddSingleton<PagesSettingsStore>();
         builder.Services.AddSingleton<RouteViews>();
         builder.Services.AddSingleton<SiteStore>();
+        builder.Services.AddSingleton<IPersonDeleting, PersonSitesCleanup>();
         builder.Services.AddSingleton<SiteFileStore>();
         // the same default as the base (OPS-02): without BASE_DB the service db of the stack
         builder.Services.AddSingleton(sp => SitesDb.Create(sp.GetRequiredService<IConfiguration>()["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection, sp.GetRequiredService<IConfiguration>()["BASE_DB_PASSWORD_FILE"]));
@@ -105,7 +106,6 @@ public static class PagesHost
         app.MapBase();
         // the route state of the site page follows this stream (a LiveRegion); it carries only "ask the region again", never data
         app.MapLiveStream(RouteLive.Stream, Perm.SitesRead, _ => RouteLive.Topic);
-        SiteDownload.Map(app);
         return app;
     }
 
