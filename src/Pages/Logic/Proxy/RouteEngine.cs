@@ -5,7 +5,7 @@ namespace Pages.Proxy;
 public enum WorkKind { Put, DeleteSite, DeleteRemoval }
 
 /// <summary>One change that is due: ask for the host of a site, delete the host of a taken-back site, or delete a host that no site holds any more.</summary>
-public sealed record RouteWork(WorkKind Kind, string Host, Guid? SiteId);
+public sealed record RouteWork(WorkKind Kind, string Host, Guid? SiteId, string? Name = null);
 
 /// <summary>A site that has something to do with the proxy: <c>Want</c> is none, present or absent; <c>Since</c> is null until the proxy has answered an ask.</summary>
 public sealed record TrackedSite(Guid Id, string Name, string Want, string State, DateTimeOffset? Since)
@@ -22,15 +22,20 @@ public interface IRouteStore
     Task<RouteWork?> NextChangeAsync(DateTimeOffset now, bool deletes, CancellationToken ct);
     Task<IReadOnlyList<TrackedSite>> TrackedAsync(CancellationToken ct);
     /// <summary>The proxy's answer for a site that wants its route: state, reason, since, certificate. Ignored when the site wants nothing (it was taken back meanwhile).</summary>
-    Task SetAnswerAsync(Guid siteId, ProxyRoute route, DateTimeOffset now, CancellationToken ct);
-    Task SetRefusedAsync(Guid siteId, string reason, DateTimeOffset now, CancellationToken ct);
+    /// <summary><paramref name="name"/> is the site's name the call was made for: an answer for a name the site no longer has (renamed meanwhile) is dropped.</summary>
+    Task SetAnswerAsync(Guid siteId, string name, ProxyRoute route, DateTimeOffset now, CancellationToken ct);
+    Task SetRefusedAsync(Guid siteId, string name, string reason, DateTimeOffset now, CancellationToken ct);
     /// <summary>The proxy took the delete: the route is being removed.</summary>
     Task SetRemovingAsync(Guid siteId, DateTimeOffset now, CancellationToken ct);
     /// <summary>The route is gone at the proxy: the site is back to "no route".</summary>
     Task FinishRemovalAsync(Guid siteId, CancellationToken ct);
     Task RemovalDoneAsync(string host, CancellationToken ct);
     Task RemovalLaterAsync(string host, DateTimeOffset at, CancellationToken ct);
+    /// <summary>What waits for a delete: whether a taken-back site holds one, and the earliest <c>retry_after</c> after <paramref name="now"/> of a queued removal (null: none).</summary>
+    Task<HeldDeletes> HeldDeletesAsync(DateTimeOffset now, CancellationToken ct);
 }
+
+public readonly record struct HeldDeletes(bool SiteDelete, DateTimeOffset? RemovalRetryAt);
 
 /// <summary>
 /// Brings what the owner wants (<c>route_want</c>) and what the proxy has together, one call at a time, idempotently: nothing is queued in memory, so a restart or a
@@ -62,7 +67,17 @@ public sealed class RouteEngine(IRouteStore store, IProxyClient client, IProxyCo
             _budget.Record(true, now);
             return await ChangeAsync(work, now, ct);
         }
-        return await PollAsync(now, ct);
+        return await WakeForDeletesAsync(await PollAsync(now, ct), now, ct);
+    }
+
+    /// <summary>A held delete (the daily limit) must not wait for the slow poll: the step comes back when the delete may go on.</summary>
+    private async Task<TimeSpan> WakeForDeletesAsync(TimeSpan wait, DateTimeOffset now, CancellationToken ct)
+    {
+        if (wait <= TimeSpan.Zero) return wait;
+        var held = await store.HeldDeletesAsync(now, ct);
+        DateTimeOffset? at = held.RemovalRetryAt;
+        if (held.SiteDelete && _deleteBlockedUntil > now && (at is null || _deleteBlockedUntil < at)) at = _deleteBlockedUntil;
+        return at is { } when && when - now is var d && d < wait ? (d > TimeSpan.Zero ? d : TimeSpan.Zero) : wait;
     }
 
     private async Task<TimeSpan> ChangeAsync(RouteWork work, DateTimeOffset now, CancellationToken ct)
@@ -74,7 +89,7 @@ public sealed class RouteEngine(IRouteStore store, IProxyClient client, IProxyCo
             if (reply.Outcome == ProxyOutcome.Invalid)
             {
                 // a bug of ours or a host the proxy will never take: no retry. An ask is marked refused; a delete is dropped (nothing can be held under that name)
-                if (work.Kind == WorkKind.Put) await store.SetRefusedAsync(work.SiteId!.Value, reply.Reason is { Length: > 0 } r && r != "not_configured" ? r : "invalid_host", now, ct);
+                if (work.Kind == WorkKind.Put) await store.SetRefusedAsync(work.SiteId!.Value, work.Name!, reply.Reason is { Length: > 0 } r && r != "not_configured" ? r : "invalid_host", now, ct);
                 else if (work.Kind == WorkKind.DeleteRemoval) await store.RemovalDoneAsync(work.Host, ct);
                 else await store.FinishRemovalAsync(work.SiteId!.Value, ct);
                 return TimeSpan.Zero;
@@ -96,7 +111,7 @@ public sealed class RouteEngine(IRouteStore store, IProxyClient client, IProxyCo
         switch (work.Kind)
         {
             case WorkKind.Put:
-                if (reply.Value is { } route) await store.SetAnswerAsync(work.SiteId!.Value, route, now, ct);
+                if (reply.Value is { } route) await store.SetAnswerAsync(work.SiteId!.Value, work.Name!, route, now, ct);
                 break;
             case WorkKind.DeleteRemoval:
                 await store.RemovalDoneAsync(work.Host, ct);
@@ -130,6 +145,14 @@ public sealed class RouteEngine(IRouteStore store, IProxyClient client, IProxyCo
         if (wait > TimeSpan.Zero) return wait;
         _budget.Record(false, now);
         var reply = await client.ListAsync(ct);
+        if (reply.Outcome == ProxyOutcome.TooLarge)
+        {
+            // the proxy is up and answers, only the list is more than we read: look again at the usual pace, but asks and deletes go on (no block)
+            Good(now);
+            _lastPoll = now;
+            _force = false;
+            return TimeSpan.Zero;
+        }
         if (!reply.Ok) return Trouble(reply.Outcome, reply.RetryAfter, now);
         Good(now);
         _lastPoll = now;
@@ -156,8 +179,8 @@ public sealed class RouteEngine(IRouteStore store, IProxyClient client, IProxyCo
             {
                 // gone from the list although it was asked: the owner removed it at the proxy. Never asked again by itself. (A refusal the proxy
                 // gave stays as it is: the list need not hold refused hosts, and the reason the proxy gave is the better one.)
-                if (route is null) { if (site.State != "refused") await store.SetRefusedAsync(site.Id, "removed_by_owner", now, ct); }
-                else await store.SetAnswerAsync(site.Id, route, now, ct);
+                if (route is null) { if (site.State != "refused") await store.SetRefusedAsync(site.Id, site.Name, "removed_by_owner", now, ct); }
+                else await store.SetAnswerAsync(site.Id, site.Name, route, now, ct);
             }
         }
     }

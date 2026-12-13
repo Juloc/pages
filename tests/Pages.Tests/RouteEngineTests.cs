@@ -21,6 +21,9 @@ public sealed class MemoryRouteStore : IRouteStore
     /// <summary>What SiteStore does when a site is taken back.</summary>
     public void Unpublish(string name) { var r = Site(name); r.Want = r.State == "none" ? "none" : "absent"; }
 
+    /// <summary>What SiteStore does when a published site is renamed: the new name asks again.</summary>
+    public void Rename(string from, string to) { var r = Site(from); (r.Name, r.Want, r.State, r.Note, r.Since, r.CertUntil) = (to, "present", "asked", null, null, null); }
+
     public Task<string?> DomainAsync(CancellationToken ct) => Task.FromResult(Domain);
 
     public Task<RouteWork?> NextChangeAsync(DateTimeOffset now, bool deletes, CancellationToken ct)
@@ -36,7 +39,7 @@ public sealed class MemoryRouteStore : IRouteStore
         }
         foreach (var s in Sites.Where(s => s.Want == "present" && s.Since is null).OrderBy(s => s.UpdatedAt).ToList())
         {
-            if (RouteHosts.Of(s.Name, Domain) is { } h) return Task.FromResult<RouteWork?>(new(WorkKind.Put, h, s.Id));
+            if (RouteHosts.Of(s.Name, Domain) is { } h) return Task.FromResult<RouteWork?>(new(WorkKind.Put, h, s.Id, s.Name));
             s.Want = s.State = "none";
         }
         return Task.FromResult<RouteWork?>(null);
@@ -46,23 +49,25 @@ public sealed class MemoryRouteStore : IRouteStore
         Task.FromResult<IReadOnlyList<TrackedSite>>(Sites.Where(s => s.Want != "none" || s.State == "removing").Select(s => new TrackedSite(s.Id, s.Name, s.Want, s.State, s.Since)).ToList());
 
     private Row By(Guid id) => Sites.Single(s => s.Id == id);
-    public Task SetAnswerAsync(Guid id, ProxyRoute route, DateTimeOffset now, CancellationToken ct)
+    public Task SetAnswerAsync(Guid id, string name, ProxyRoute route, DateTimeOffset now, CancellationToken ct)
     {
         var s = By(id);
-        if (s.Want != "present") return Task.CompletedTask;
+        if (s.Want != "present" || s.Name != name) return Task.CompletedTask;
         (s.State, s.Note, s.Since, s.CertUntil) = (route.State, route.Reason, route.Since ?? now, route.Certificate is { State: "valid" } c ? c.NotAfter : null);
         return Task.CompletedTask;
     }
-    public Task SetRefusedAsync(Guid id, string reason, DateTimeOffset now, CancellationToken ct)
+    public Task SetRefusedAsync(Guid id, string name, string reason, DateTimeOffset now, CancellationToken ct)
     {
         var s = By(id);
-        if (s.Want == "present") (s.State, s.Note, s.Since, s.CertUntil) = ("refused", reason, now, null);
+        if (s.Want == "present" && s.Name == name) (s.State, s.Note, s.Since, s.CertUntil) = ("refused", reason, now, null);
         return Task.CompletedTask;
     }
     public Task SetRemovingAsync(Guid id, DateTimeOffset now, CancellationToken ct) { var s = By(id); if (s.Want == "absent") (s.State, s.Note) = ("removing", null); return Task.CompletedTask; }
     public Task FinishRemovalAsync(Guid id, CancellationToken ct) { var s = By(id); if (s.Want != "present") (s.State, s.Want, s.Note, s.Since) = ("none", "none", null, null); return Task.CompletedTask; }
     public Task RemovalDoneAsync(string host, CancellationToken ct) { Removals.Remove(host); return Task.CompletedTask; }
     public Task RemovalLaterAsync(string host, DateTimeOffset at, CancellationToken ct) { Removals[host] = at; return Task.CompletedTask; }
+    public Task<HeldDeletes> HeldDeletesAsync(DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult(new HeldDeletes(Sites.Any(s => s.Want == "absent" && s.State != "removing"), Removals.Values.Where(v => v > now).Min()));
 }
 
 /// <summary>The job's logic against the stand-in and a clock that only moves when told to: no real waiting.</summary>
@@ -109,6 +114,32 @@ public sealed class RouteEngineTests
         Assert.Equal(FakeProxy.Door + "/routes/blog.example.com", put.Path);
         Assert.Equal("{\"protected\":false}", put.Body);
         Assert.All(_proxy.Requests, r => Assert.Equal("Bearer " + FakeProxy.Key, r.Authorization));
+    }
+
+    [Fact]
+    public async Task A_rename_during_the_ask_is_not_taken_for_a_refusal_and_the_new_name_is_asked()
+    {
+        _store.Ask("a");
+        _proxy.During = (m, path) => { if (m == "PUT" && path.EndsWith("/a.example.com")) _store.Rename("a", "b"); };
+        await Run(TimeSpan.FromMinutes(3), advanceProxyEvery: TimeSpan.FromSeconds(20));
+        Assert.Equal(1, _proxy.Requests.Count(r => r.Method == "PUT" && r.Path.EndsWith("/b.example.com")));
+        Assert.Contains(_store.Site("b").State, new[] { "asked", "cert_pending", "active" });
+        Assert.NotEqual("removed_by_owner", _store.Site("b").Note);
+    }
+
+    [Fact]
+    public async Task A_rename_during_the_list_is_not_taken_for_a_route_removed_by_the_owner()
+    {
+        var a = _store.Ask("a");
+        await Run(TimeSpan.FromSeconds(10));                                        // asked, answered, a is in the list
+        Assert.NotNull(a.Since);
+        _proxy.Routes.Remove("a.example.com");                                      // the list will not hold it
+        _proxy.During = (m, path) => { if (m == "GET" && path.EndsWith("/routes")) { _proxy.During = null; _store.Rename("a", "b"); } };
+        _signal.RequestPoll();
+        await Run(TimeSpan.FromMinutes(3), advanceProxyEvery: TimeSpan.FromSeconds(20));
+        Assert.Equal(1, _proxy.Requests.Count(r => r.Method == "PUT" && r.Path.EndsWith("/b.example.com")));
+        Assert.NotEqual("removed_by_owner", _store.Site("b").Note);
+        Assert.NotEqual("refused", _store.Site("b").State);
     }
 
     [Fact]
@@ -278,6 +309,48 @@ public sealed class RouteEngineTests
         await Run(TimeSpan.FromMinutes(3));
         Assert.Equal(2, _proxy.Count("DELETE"));
         Assert.Empty(_store.Removals);
+    }
+
+    [Fact]
+    public async Task A_held_delete_wakes_the_job_when_the_limit_ends_and_does_not_wait_for_the_slow_poll()
+    {
+        _store.Removals["old.example.com"] = null;                                   // no site tracked: the poll would be idle (10 minutes)
+        _proxy.DeleteLimit = 60;
+        await _engine.StepAsync(CancellationToken.None);                 // the delete is answered 429
+        Assert.Equal(1, _proxy.Count("DELETE"));
+        var wait = await _engine.StepAsync(CancellationToken.None);
+        Assert.True(wait > TimeSpan.Zero && wait <= TimeSpan.FromSeconds(60), wait.ToString());
+        _proxy.DeleteLimit = null;
+        await Run(TimeSpan.FromSeconds(61));
+        Assert.Equal(2, _proxy.Count("DELETE"));
+        Assert.Empty(_store.Removals);
+    }
+
+    [Fact]
+    public async Task A_taken_back_site_with_a_held_delete_is_woken_too()
+    {
+        var blog = _store.Ask("blog");
+        await Run(TimeSpan.FromSeconds(10));
+        _store.Unpublish("blog");
+        _proxy.DeleteLimit = 60;
+        await Run(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, _proxy.Count("DELETE"));
+        _proxy.DeleteLimit = null;
+        await Run(TimeSpan.FromSeconds(70));
+        Assert.Equal(2, _proxy.Count("DELETE"));
+    }
+
+    [Fact]
+    public async Task An_oversized_list_does_not_block_asks_and_does_not_show_as_unreachable()
+    {
+        _proxy.OversizedList = true;
+        _store.Ask("blog");
+        await Run(TimeSpan.FromSeconds(60));                                         // the list is asked again and again, and cannot be read
+        Assert.True(_proxy.Requests.Count(r => r.Method == "GET") >= 2);
+        _store.Ask("shop");
+        await Run(TimeSpan.FromSeconds(6));
+        Assert.True(_proxy.Routes.ContainsKey("shop.example.com"));                  // the ask went out at once, no backoff in the way
+        Assert.Null(_status.Read(_clock.GetUtcNow()).Trouble);
     }
 
     [Fact]

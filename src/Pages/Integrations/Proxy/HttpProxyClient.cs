@@ -8,13 +8,15 @@ namespace Pages.Proxy;
 
 /// <summary>
 /// The calls of the proxy app over HTTP. Ten seconds for each call, no redirects (the key is only ever sent to the address that was saved), an answer is read up to
-/// 64 KB. The key goes into one header and nowhere else: not into a log line, not into an exception text, not into an answer.
+/// 64 KB (the list of routes up to 1 MB). The key goes into one header and nowhere else: not into a log line, not into an exception text, not into an answer.
 /// </summary>
 public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, ILogger<HttpProxyClient> log, TimeProvider? timeProvider = null) : IProxyClient
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;          // CODE-05: the time comes from a TimeProvider
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     public const int MaxBody = 64 * 1024;
+    /// <summary>The list holds every route of this app, so it may be larger than the other answers.</summary>
+    public const int MaxListBody = 1024 * 1024;
     private static readonly TimeSpan DefaultRetry = TimeSpan.FromSeconds(60);
 
     /// <summary>What one call came back with, before the caller reads it as a route, a list or a grant.</summary>
@@ -28,18 +30,9 @@ public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, 
         return ParseRoute(raw.Json) is { } route ? ProxyReply<ProxyRoute?>.Of(route) : Bad<ProxyRoute?>("put");
     }
 
-    public async Task<ProxyReply<ProxyRoute?>> GetAsync(string host, CancellationToken ct)
-    {
-        if (!IsAskable(host)) return new(ProxyOutcome.Invalid, Reason: "invalid_host");
-        var raw = await SendAsync(HttpMethod.Get, "routes/" + host, null, ct);
-        if (raw.Outcome != ProxyOutcome.Ok) return Trouble<ProxyRoute?>(raw);
-        if (raw.Status == 404) return ProxyReply<ProxyRoute?>.Of(null);
-        return ParseRoute(raw.Json) is { } route ? ProxyReply<ProxyRoute?>.Of(route) : Bad<ProxyRoute?>("get");
-    }
-
     public async Task<ProxyReply<IReadOnlyList<ProxyRoute>>> ListAsync(CancellationToken ct)
     {
-        var raw = await SendAsync(HttpMethod.Get, "routes", null, ct);
+        var raw = await SendAsync(HttpMethod.Get, "routes", null, ct, MaxListBody);
         if (raw.Outcome != ProxyOutcome.Ok) return Trouble<IReadOnlyList<ProxyRoute>>(raw);
         // the proxy app answers {"items": [...]}; a bare array or {"routes": [...]} is taken too
         JsonElement? array = raw.Json is { ValueKind: JsonValueKind.Array } a ? a : null;
@@ -81,7 +74,7 @@ public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, 
         return new(ProxyOutcome.Unreachable);
     }
 
-    private async Task<Raw> SendAsync(HttpMethod method, string path, string? body, CancellationToken ct)
+    private async Task<Raw> SendAsync(HttpMethod method, string path, string? body, CancellationToken ct, int maxBody = MaxBody)
     {
         var cfg = await config.GetAsync(ct);
         if (!cfg.Complete) return new(ProxyOutcome.Invalid, 0, null, default, "not_configured");
@@ -100,7 +93,8 @@ public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, 
                 case 401: return new(ProxyOutcome.Unauthorized, status, null, default, null);
                 case 429: return new(ProxyOutcome.RateLimited, status, null, RetryAfter(res), null);
             }
-            var json = await ReadAsync(res, limit.Token);
+            var (json, tooLarge) = await ReadAsync(res, maxBody, limit.Token);
+            if (tooLarge) { log.LogWarning("The proxy answered with a body over {Max} bytes", maxBody); return new(ProxyOutcome.TooLarge, status, null, default, null); }
             if (status == 400) return new(ProxyOutcome.Invalid, status, json, default, json is { ValueKind: JsonValueKind.Object } o ? Str(o, "reason") : null);
             if (status is 200 or 201 or 202 or 204 || (status == 404 && method != HttpMethod.Put)) return new(ProxyOutcome.Ok, status, json, default, null);
             return new(ProxyOutcome.Unreachable, status, null, default, null);          // 5xx, a redirect, anything we do not know
@@ -114,11 +108,11 @@ public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, 
         }
     }
 
-    /// <summary>The body as JSON, read up to 64 KB; null when empty, too long or not JSON (the caller decides what that means).</summary>
-    private static async Task<JsonElement?> ReadAsync(HttpResponseMessage res, CancellationToken ct)
+    /// <summary>The body as JSON, read up to <paramref name="max"/> bytes; null when empty or not JSON (the caller decides what that means), and <c>tooLarge</c> when it is longer.</summary>
+    private static async Task<(JsonElement? Json, bool TooLarge)> ReadAsync(HttpResponseMessage res, int max, CancellationToken ct)
     {
         await using var stream = await res.Content.ReadAsStreamAsync(ct);
-        var buffer = new byte[MaxBody + 1];
+        var buffer = new byte[max + 1];
         var n = 0;
         while (n < buffer.Length)
         {
@@ -126,9 +120,10 @@ public sealed class HttpProxyClient(HttpClient http, IProxyConfigSource config, 
             if (read == 0) break;
             n += read;
         }
-        if (n is 0 or > MaxBody) return null;
-        try { return JsonDocument.Parse(buffer.AsMemory(0, n)).RootElement.Clone(); }
-        catch (JsonException) { return null; }
+        if (n > max) return (null, true);
+        if (n == 0) return (null, false);
+        try { return (JsonDocument.Parse(buffer.AsMemory(0, n)).RootElement.Clone(), false); }
+        catch (JsonException) { return (null, false); }
     }
 
     private TimeSpan RetryAfter(HttpResponseMessage res) =>

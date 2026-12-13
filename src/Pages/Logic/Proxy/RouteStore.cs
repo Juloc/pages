@@ -43,7 +43,7 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
         }
         while (await db.FirstAsync("select id, name from sites where route_want = 'present' and route_since is null order by updated_at limit 1", r => new SiteRef(r.GetGuid(0), r.GetString(1)), ct) is { } ask)
         {
-            if (RouteHosts.Of(ask.Name, domain) is { } h) return new RouteWork(WorkKind.Put, h, ask.Id);
+            if (RouteHosts.Of(ask.Name, domain) is { } h) return new RouteWork(WorkKind.Put, h, ask.Id, ask.Name);
             await db.ExecAsync("update sites set route_want = 'none', route_state = 'none' where id = $1", ct, ask.Id);
         }
         return null;
@@ -53,12 +53,12 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
         await db.QueryAsync("select id, name, route_want, route_state, route_since from sites where route_want <> 'none' or route_state = 'removing'",
             r => new TrackedSite(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.Time(4)), ct);
 
-    public Task SetAnswerAsync(Guid siteId, ProxyRoute route, DateTimeOffset now, CancellationToken ct) =>
-        Mark(db.ExecAsync("update sites set route_state = $2, route_note = $3, route_since = $4, route_checked_at = $5, route_cert_until = $6 where id = $1 and route_want = 'present'", ct,
-            siteId, KnownState(route.State), route.Reason, route.Since ?? now, now, route.Certificate is { State: "valid" } c ? c.NotAfter : null));
+    public Task SetAnswerAsync(Guid siteId, string name, ProxyRoute route, DateTimeOffset now, CancellationToken ct) =>
+        Mark(db.ExecAsync("update sites set route_state = $2, route_note = $3, route_since = $4, route_checked_at = $5, route_cert_until = $6 where id = $1 and name = $7 and route_want = 'present'", ct,
+            siteId, KnownState(route.State), route.Reason, route.Since ?? now, now, route.Certificate is { State: "valid" } c ? c.NotAfter : null, name));
 
-    public Task SetRefusedAsync(Guid siteId, string reason, DateTimeOffset now, CancellationToken ct) =>
-        Mark(db.ExecAsync("update sites set route_state = 'refused', route_note = $2, route_since = $3, route_checked_at = $3, route_cert_until = null where id = $1 and route_want = 'present'", ct, siteId, reason, now));
+    public Task SetRefusedAsync(Guid siteId, string name, string reason, DateTimeOffset now, CancellationToken ct) =>
+        Mark(db.ExecAsync("update sites set route_state = 'refused', route_note = $2, route_since = $3, route_checked_at = $3, route_cert_until = null where id = $1 and name = $4 and route_want = 'present'", ct, siteId, reason, now, name));
 
     public Task SetRemovingAsync(Guid siteId, DateTimeOffset now, CancellationToken ct) =>
         Mark(db.ExecAsync("update sites set route_state = 'removing', route_note = null, route_checked_at = $2, route_cert_until = null where id = $1 and route_want = 'absent'", ct, siteId, now));
@@ -68,6 +68,13 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
 
     public Task RemovalDoneAsync(string host, CancellationToken ct) => db.ExecAsync("delete from route_removals where host = $1", ct, host);
     public Task RemovalLaterAsync(string host, DateTimeOffset at, CancellationToken ct) => db.ExecAsync("update route_removals set retry_after = $2 where host = $1", ct, host, at);
+
+    public async Task<HeldDeletes> HeldDeletesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var site = await db.ScalarAsync<long>("select count(*) from sites where route_want = 'absent' and route_state <> 'removing'", ct) > 0;
+        var at = await db.QueryAsync("select retry_after from route_removals where retry_after > $1 order by retry_after limit 1", r => r.Time(0), ct, now);
+        return new HeldDeletes(site, at.Count > 0 ? at[0] : null);
+    }
 
     // a state the proxy might add one day is shown as "asked" until this app knows it (the check constraint would refuse it)
     private static string KnownState(string s) => s is "asked" or "cert_pending" or "active" or "refused" or "removing" ? s : "asked";
