@@ -15,6 +15,14 @@ public sealed class UpdatePagesSettings(PagesSettingsStore store, SiteDirectory 
 
     private static string Clean(string? v) => (v ?? "").Trim().ToLowerInvariant();
 
+    /// <summary>True when the sites domain is the host the app is reached at, or a parent of it (a site of that name would answer on the app's own host). Empty or unknown host: false.</summary>
+    internal static bool Covers(string domain, string? host)
+    {
+        if (domain.Length == 0 || string.IsNullOrEmpty(host)) return false;
+        host = host.ToLowerInvariant();
+        return host == domain || host.EndsWith("." + domain, StringComparison.Ordinal);
+    }
+
     protected override Error? Validate(PagesSettings input)
     {
         var v = new Validator();
@@ -29,6 +37,11 @@ public sealed class UpdatePagesSettings(PagesSettingsStore store, SiteDirectory 
     protected override async ValueTask<Result<None>> Run(Call<PagesSettings> c)
     {
         var (domain, preview, target) = (Clean(c.In.Domain), Clean(c.In.PreviewHost), Clean(c.In.SitesTarget));
+        // S-1: the owner cannot lock himself out: the host this app is reached at is not a host of the sites and not the preview host
+        var own = new Validator();
+        if (Covers(domain, c.Client.Host)) own.Fail("domain", "own_host");
+        if (preview.Length > 0 && string.Equals(preview, c.Client.Host?.ToLowerInvariant(), StringComparison.Ordinal)) own.Fail("previewHost", "own_host");
+        if (own.Error is { } refused) return refused;
         await store.SaveAsync(domain, preview, target, c.Ct);
         c.Wrote();
         directory.Invalidate();

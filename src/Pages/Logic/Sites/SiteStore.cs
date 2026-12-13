@@ -121,6 +121,10 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
         return site;
     }
 
+    /// <summary>The ids of every site of a person (for the clean-up when the person is deleted); the statement names the owner (DATA-03).</summary>
+    public Task<List<Guid>> IdsOfAsync(Guid userId, CancellationToken ct = default) =>
+        db.QueryAsync("select id from sites where user_id = $1", r => r.GetGuid(0), ct, userId);
+
     /// <summary>Deletes the site and its folder, at a time when no change of its files is running. A route the site had at the proxy is queued for removal.</summary>
     public Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken ct = default) =>
         files.ExclusiveAsync(id, async () =>
