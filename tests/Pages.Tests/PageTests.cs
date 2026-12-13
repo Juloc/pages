@@ -184,6 +184,15 @@ public sealed partial class PipelineTests
     public void The_address_of_a_site_is_https_except_for_a_local_test(string host, string url) => Assert.Equal(url, SiteAddress.Url(host));
 
     [Fact]
+    public async Task A_preview_host_with_a_port_is_refused_at_the_field()
+    {
+        var refused = await PostForm("/settings", ("do", "sites"), ("domain", "example.com"), ("previewHost", "preview.example.com:8081"), ("sitesTarget", ""));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("keinen Port haben", await Text(refused));
+        Assert.Equal("", Ok(await Run(Svc<ReadPagesSettings>(), default)).PreviewHost);
+    }
+
+    [Fact]
     public async Task The_delete_dialog_names_its_purpose_so_one_press_with_the_form_token_deletes_and_a_post_without_it_does_not()
     {
         var id = await MakeSite("gone", "<p>x</p>");

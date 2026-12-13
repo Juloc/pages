@@ -67,6 +67,7 @@ settings.preview_host_hint = A host name of its own that shows drafts, for examp
 settings.host_invalid = Only lower case letters, digits, dots and dashes, and an optional port.
 err.preview_none = No preview host is set. Set one in the settings.
 err.domain_none = No domain is set yet. Set it in the settings, then the site can be published.
+form.error.preview_port = The preview host must not have a port: the preview always opens https on the usual port.
 history.site.publish = Site published
 history.site.unpublish = Site taken back
 history.site.delete = Site deleted

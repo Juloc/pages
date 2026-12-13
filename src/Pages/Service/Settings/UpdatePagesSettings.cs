@@ -20,6 +20,8 @@ public sealed class UpdatePagesSettings(PagesSettingsStore store, SiteDirectory 
         var v = new Validator();
         if (Clean(input.Domain) is { Length: > 0 } d && !SitesSettings.IsHost(d)) v.Fail("domain", Validator.NotValid);
         if (Clean(input.PreviewHost) is { Length: > 0 } p && !SitesSettings.IsHost(p)) v.Fail("previewHost", Validator.NotValid);
+        // the preview is opened with PageResult.RedirectOut, which takes https on the default port only (or http for a loopback name): a host with a port would end in the error page (P-07)
+        else if (Clean(input.PreviewHost).Contains(':')) v.Fail("previewHost", "preview_port");
         if (Clean(input.SitesTarget) is { Length: > 0 } t && !SitesSettings.IsHost(t)) v.Fail("sitesTarget", Validator.NotValid);
         return v.Error;
     }

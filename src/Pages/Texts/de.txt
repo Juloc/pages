@@ -67,6 +67,7 @@ settings.preview_host_hint = Ein eigener Hostname, der Entwürfe zeigt, zum Beis
 settings.host_invalid = Nur Kleinbuchstaben, Ziffern, Punkte und Striche und optional ein Port.
 err.preview_none = Es ist kein Vorschau-Host gesetzt. Setze einen in den Einstellungen.
 err.domain_none = Es ist noch keine Domain gesetzt. Setze sie in den Einstellungen, dann lässt sich die Seite veröffentlichen.
+form.error.preview_port = Der Vorschau-Host darf keinen Port haben: die Vorschau öffnet immer https auf dem üblichen Port.
 history.site.publish = Seite veröffentlicht
 history.site.unpublish = Seite zurückgenommen
 history.site.delete = Seite gelöscht
