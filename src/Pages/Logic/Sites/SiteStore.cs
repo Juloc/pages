@@ -110,8 +110,8 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
             if (ask) await conn.ExecAsync(tx, "delete from route_removals where host = $1", ct, host!);
             await using var cmd = conn.Cmd(tx,
                 "update sites set state = $3, updated_at = now(), " +
-                "route_want = case when $4 and state = 'draft' then 'present' when not $5 and state = 'published' then (case when route_state = 'none' or (route_want = 'present' and route_since is null) then 'none' else 'absent' end) else route_want end, " +
-                "route_state = case when $4 and state = 'draft' then 'asked' when not $5 and state = 'published' and route_want = 'present' and route_since is null then 'none' else route_state end, " +
+                "route_want = case when $4 and state = 'draft' then 'present' when not $5 and state = 'published' then (case when route_state = 'none' then 'none' else 'absent' end) else route_want end, " +
+                "route_state = case when $4 and state = 'draft' then 'asked' else route_state end, " +
                 "route_since = case when $4 and state = 'draft' then null else route_since end, route_note = case when $4 and state = 'draft' then null else route_note end, " +
                 "route_checked_at = case when $4 and state = 'draft' then null else route_checked_at end, route_cert_until = case when $4 and state = 'draft' then null else route_cert_until end " +
                 $"where user_id = $1 and id = $2 returning {Columns}", userId, id, published ? "published" : "draft", ask, published);
