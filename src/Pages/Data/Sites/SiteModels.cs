@@ -1,3 +1,5 @@
+using Base.Core;
+
 namespace Pages.Sites;
 
 /// <summary>What the services of the sites take and give (the shapes of the old JSON API, as they were).</summary>
@@ -24,6 +26,9 @@ public sealed record SiteFileOpen(string FullPath, SiteFile File);
 public sealed record RouteInfo(string State, string? Host, int SitesPort, bool PreviewAvailable, string? SitesTarget = null,
     bool Automatic = false, string? Want = null, string? Reason = null, DateTimeOffset? Since = null, DateTimeOffset? CheckedAt = null, DateTimeOffset? CertificateUntil = null,
     string? Trouble = null, DateTimeOffset? BusyUntil = null, DateTimeOffset? LastGood = null, bool PollStopped = false);
+
+/// <summary>The list of sites with whether the proxy app is set up (the route is then made automatically).</summary>
+public sealed record SitesView(Page<Site> Page, bool Automatic);
 
 /// <summary>The names of the settings the sites share.</summary>
 public static class SiteSettingKeys

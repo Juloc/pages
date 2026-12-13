@@ -52,7 +52,7 @@ public sealed partial class PipelineTests
     {
         var made = await PostForm("/sites/new", ("name", "blog"));
         Assert.Equal(HttpStatusCode.SeeOther, made.StatusCode);
-        var site = Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Items.Single();
+        var site = Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Page.Items.Single();
         Assert.Equal("/sites/" + site.Id.ToString("D"), made.Headers.Location!.OriginalString);
 
         var list = await Text(await Page("/"));
@@ -79,7 +79,7 @@ public sealed partial class PipelineTests
         // a name that is taken or refused is said at the form, and nothing is made
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm("/sites/new", ("name", "blog"))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm("/sites/new", ("name", "admin"))).StatusCode);
-        Assert.Single(Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Items);
+        Assert.Single(Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Page.Items);
 
         // publish and take back through the form of the page
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "publish"))).StatusCode);
@@ -183,6 +183,28 @@ public sealed partial class PipelineTests
         var published = await Text(await Page($"/sites/{id:D}"));
         Assert.Contains("href=\"https://nodomain.example.com/\"", published);
         Assert.Contains("target=\"_blank\"", published);
+    }
+
+    [Fact]
+    public async Task A_draft_page_says_one_line_and_no_route_and_a_published_one_without_the_proxy_app_shows_the_address_and_a_closed_hint()
+    {
+        await Settings("example.com", "");
+        var id = await MakeSite("oneline", "<p>x</p>");
+        var draft = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains("Draft, only you can see it.", draft);
+        Assert.DoesNotContain("No route", draft);
+        Assert.DoesNotContain("by hand", draft);
+
+        await Publish(id);
+        var published = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains("Online at", published);
+        Assert.Contains("href=\"https://oneline.example.com/\"", published);
+        Assert.Contains("rel=\"noopener noreferrer\"", published);
+        Assert.Contains("Add the route at the proxy by hand", published);
+        Assert.Contains("<details", published);
+        Assert.DoesNotContain("<details open", published);                                 // closed until the person opens it
+        Assert.DoesNotContain("No route", published);
+        Assert.DoesNotContain("Check now", published);
     }
 
     [Theory]

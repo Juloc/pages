@@ -3,14 +3,13 @@ using Base.Ui;
 
 namespace Pages.Sites;
 
-/// <summary>The publishing card of <see cref="SitePage"/>: the state, the route at the proxy as a live region, publish or take back, preview. Its own file so the files and the publishing can change apart.</summary>
+/// <summary>The publishing card of <see cref="SitePage"/>: the state in one line and, only when something is wrong, the route at the proxy, both as a live region, publish or take back, preview. Its own file so the files and the publishing can change apart.</summary>
 public sealed partial class SitePage
 {
     private Card PublishCard(string address)
     {
         var published = _site.State == "published";
         return new Card("sites.publishing",
-            new El(Tag.Div, new El(Tag.Div, new Badge(RouteWords.PublishedKey(_site), RouteWords.PublishedKind(_site))).Class("cluster"), new El(Tag.P, new T(published ? "sites.published_text" : "sites.draft_text")).Class("muted")).Class("stack").Class("s"),
             new LiveRegion(RouteLive.Region, address + "/route", RouteLive.Stream, new RouteStatus(_site, _route)),
             PublishButtons(address, published));
     }

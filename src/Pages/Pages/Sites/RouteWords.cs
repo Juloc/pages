@@ -42,7 +42,14 @@ public static class RouteWords
         _ => "sites.route.reason.unknown",
     };
 
-    public static string PublishedKey(Site site) => site.State == "published" ? "sites.published" : "sites.draft";
+    /// <summary>The one badge of the site list: draft; online; online with the route still coming (asked, certificate pending); online with the route missing (none, refused, removing). Without the proxy app (not automatic) a published site is just online.</summary>
+    public static (string Key, string Kind) ListState(Site s, bool automatic)
+    {
+        if (s.State != "published") return ("sites.draft", "accent");
+        if (!automatic || s.RouteState == "active") return ("sites.online", "ok");
+        return s.RouteState is "asked" or "cert_pending" ? ("sites.online_coming", "accent") : ("sites.online_missing", "danger");
+    }
 
-    public static string PublishedKind(Site site) => site.State == "published" ? "ok" : "accent";
+    /// <summary>Whether the route details show on the site page: only with the proxy app set up, a published site and a route that is not active.</summary>
+    public static bool ShowsDetails(Site site, RouteInfo route, string state) => route.Automatic && site.State == "published" && state != "active";
 }
