@@ -20,20 +20,27 @@ public sealed class RouteStatus(Site site, RouteInfo route, bool canWrite) : ICo
         h.Close(Tag.Div);
     }
 
-    /// <summary>The state in one line: a draft only the person sees, or the address a published site answers under (it opens in a new tab, P-03). Without a domain there is no address: the way to the settings follows (P-01).</summary>
-    private static void StateLine(ref Html h, bool published, string? host)
+    /// <summary>The state in one line: a draft only the person sees, or the address a published site answers under (it opens in a new tab, P-03). The words come from <see cref="RouteWords.StateLineKey"/>, the one place that also decides the badge of the list. Without a domain there is no address: the way to the settings follows (P-01).</summary>
+    private void StateLine(ref Html h, bool published, string? host)
     {
         h.Open(Tag.P); h.Class("state-line"u8);
         // the words say the state; no chip in front, it would say it twice (review U-1)
-        if (published && host is not null)
+        var key = RouteWords.StateLineKey(site, route.Automatic, host);
+        h.T(key);
+        if (key == "sites.online_at")
         {
-            h.T("sites.online_at"); h.Text(" ");
-            h.Open(Tag.A); h.Set(Attr.Href, SiteAddress.Url(host)); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.Open(Tag.Code); h.Text(host); h.Close(Tag.Code); h.Close(Tag.A);
+            h.Text(" ");
+            h.Open(Tag.A); h.Set(Attr.Href, SiteAddress.Url(host!)); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.Open(Tag.Code); h.Text(host!); h.Close(Tag.Code); h.Close(Tag.A);
         }
-        else if (published) h.T("sites.online");
-        else h.T("sites.draft_line");
         h.Close(Tag.P);
-        if (host is null) { h.Open(Tag.P); h.Class("muted"u8); h.T("sites.no_domain"); h.Text(" "); h.Open(Tag.A); h.Set(Attr.Href, "/settings"); h.T("sites.no_domain_link"); h.Close(Tag.A); h.Close(Tag.P); }
+        if (host is null)
+        {
+            // a published site says in its own sentence that the domain is missing; only a draft needs the reason why it cannot be published
+            h.Open(Tag.P); h.Class("muted"u8);
+            if (!published) { h.T("sites.no_domain"); h.Text(" "); }
+            h.Open(Tag.A); h.Set(Attr.Href, "/settings"); h.T("sites.no_domain_link"); h.Close(Tag.A);
+            h.Close(Tag.P);
+        }
     }
 
     /// <summary>Only with the proxy app set up, a published site and a route that is not active: the chip, what happens, the reason, the proxy's trouble and the buttons.</summary>

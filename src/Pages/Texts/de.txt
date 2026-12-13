@@ -14,6 +14,7 @@ sites.draft = Entwurf
 sites.draft_line = Entwurf, nur du siehst sie.
 sites.online = Online
 sites.online_at = Online unter
+sites.online_no_host = Online, aber ohne Adresse: die Domain fehlt.
 sites.online_coming = Online, Route kommt
 sites.online_missing = Online, Route fehlt
 sites.by_hand_summary = Route im Proxy von Hand anlegen

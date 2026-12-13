@@ -14,6 +14,7 @@ sites.draft = Draft
 sites.draft_line = Draft, only you can see it.
 sites.online = Online
 sites.online_at = Online at
+sites.online_no_host = Online, but without an address: the domain is missing.
 sites.online_coming = Online, route coming
 sites.online_missing = Online, route missing
 sites.by_hand_summary = Add the route at the proxy by hand

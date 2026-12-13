@@ -275,6 +275,18 @@ public sealed partial class PipelineTests
         Assert.DoesNotContain("Check now", published);
     }
 
+    [Fact]
+    public async Task A_published_site_whose_domain_was_emptied_says_so_in_its_own_sentence_and_not_that_publishing_needs_one()
+    {
+        var id = await MakeSite("emptied", "<p>x</p>");
+        await Publish(id);
+        await Settings("", "");
+        var html = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains("Online, but without an address", html);
+        Assert.DoesNotContain("Publishing needs a domain", html);
+        Assert.Contains("href=\"/settings\"", html);
+    }
+
     [Theory]
     [InlineData("blog.example.com", "https://blog.example.com/")]
     [InlineData("blog.localhost", "http://blog.localhost/")]

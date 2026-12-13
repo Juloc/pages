@@ -24,11 +24,11 @@ public sealed class RouteWordsTests
     public void Every_state_and_every_reason_of_the_contract_has_a_chip_a_line_and_a_text_in_german_and_english()
     {
         var sets = Texts.Load(typeof(PagesHost).Assembly);
-        var needed = States.SelectMany(s => new[] { RouteWords.ChipKey(s), RouteWords.LineKey(s) }).Concat(Reasons.Select(RouteWords.ReasonKey)).Append(RouteWords.ReasonKey("a code of tomorrow")).Concat(Others).ToList();
+        var needed = States.SelectMany(s => s == "none" ? new[] { RouteWords.ChipKey(s) } : new[] { RouteWords.ChipKey(s), RouteWords.LineKey(s) }).Concat(Reasons.Select(RouteWords.ReasonKey)).Append(RouteWords.ReasonKey("a code of tomorrow")).Concat(Others).ToList();
         Assert.All(Texts.Languages, l => Assert.All(needed, k => Assert.True(sets[l].Has(k), $"no text '{k}' in '{l}'")));
         // every state and every reason has words of its own: none falls back to the text of another
         Assert.Equal(States.Length, States.Select(RouteWords.ChipKey).Distinct().Count());
-        Assert.Equal(States.Length, States.Select(RouteWords.LineKey).Distinct().Count());
+        Assert.Equal(States.Length - 1, States.Where(s => s != "none").Select(RouteWords.LineKey).Distinct().Count());     // "none" has a chip but no line: the details say what to do instead
         Assert.Equal(Reasons.Length, Reasons.Select(RouteWords.ReasonKey).Distinct().Count());
         Assert.All(Reasons, r => Assert.NotEqual("sites.route.reason.unknown", RouteWords.ReasonKey(r)));
         Assert.Equal("sites.route.reason.unknown", RouteWords.ReasonKey(null));
@@ -60,6 +60,24 @@ public sealed class RouteWordsTests
         Assert.Equal((key, kind), RouteWords.ListState(SiteOf(state, route), automatic));
         var sets = Texts.Load(typeof(PagesHost).Assembly);
         Assert.All(Texts.Languages, l => Assert.True(sets[l].Has(key), $"no text '{key}' in '{l}'"));
+    }
+
+    [Theory]
+    [InlineData("draft", "none", false, "example.com", "sites.draft_line")]
+    [InlineData("draft", "none", false, null, "sites.draft_line")]
+    [InlineData("published", "none", false, "blog.example.com", "sites.online_at")]
+    [InlineData("published", "asked", true, "blog.example.com", "sites.online_at")]
+    [InlineData("published", "refused", true, "blog.example.com", "sites.online_at")]
+    [InlineData("published", "active", true, null, "sites.online_no_host")]
+    [InlineData("published", "none", false, null, "sites.online_no_host")]
+    public void The_state_line_and_the_badge_of_the_list_come_from_the_same_state(string state, string route, bool automatic, string? host, string line)
+    {
+        var site = SiteOf(state, route);
+        Assert.Equal(line, RouteWords.StateLineKey(site, automatic, host));
+        // a draft is a draft in both, a published site is never a draft in either
+        Assert.Equal(state == "draft", RouteWords.ListState(site, automatic).Key == "sites.draft");
+        var sets = Texts.Load(typeof(PagesHost).Assembly);
+        Assert.All(Texts.Languages, l => Assert.True(sets[l].Has(line), $"no text '{line}' in '{l}'"));
     }
 
     private static string Render(IComponent part)
