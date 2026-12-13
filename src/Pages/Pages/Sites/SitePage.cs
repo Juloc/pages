@@ -95,10 +95,12 @@ public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRou
     {
         var parts = new List<IComponent>
         {
-            new Meter(_site.Bytes / 1048576.0, SiteLimits.MaxSite / 1048576.0) { LabelKey = "files.usage", TextKey = "files.usage_text", Tone = Tone(_site.Bytes, SiteLimits.MaxSite) },
-            new Meter(_site.Files, SiteLimits.MaxFiles) { LabelKey = "files.count", TextKey = "files.count_text", Tone = Tone(_site.Files, SiteLimits.MaxFiles) },
-            new El(Tag.P, new T("files.limits")).Class("muted"),
+            new UsageMeter(_site.Bytes, SiteLimits.MaxSite) { Tone = Tone(_site.Bytes, SiteLimits.MaxSite) },
         };
+        // the count of files only when it is near its limit (80 % and more): far from it the meter says nothing a person needs (P-11)
+        if (_site.Files * 100L >= SiteLimits.MaxFiles * 80L)
+            parts.Add(new Meter(_site.Files, SiteLimits.MaxFiles) { LabelKey = "files.count", TextKey = "files.count_text", Tone = Tone(_site.Files, SiteLimits.MaxFiles) });
+        parts.Add(new El(Tag.P, new T("files.limits")).Class("muted"));
         if (_canWrite)
             parts.Add(new El(Tag.Div,
                 new FileDrop(address + "/upload", "files") { Multiple = true, Id = "drop-files", HintKey = "app.files.drop_hint", SubmitKey = "app.files.upload" },

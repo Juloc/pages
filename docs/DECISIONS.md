@@ -22,3 +22,4 @@ Small decisions, one sentence each with its reason (C-11).
 - **2026-12-13 A preview host with a port is refused in the settings** (field error `preview_port`), the smaller change: `PageResult.RedirectOut` takes https on the default port only, so such a host could only end in the error page.
 - **2026-12-13 The start page speaks the language of the person who makes the site:** their own choice, else the first of `de`/`en` in `Accept-Language`, else German; the page passes the browser's language in `SiteRequest.Language`.
 - **2026-12-13 A wrong site name says what is allowed and offers a cleaned name** (`SiteNames.Suggest`: lower case, ä/ö/ü/ß as ae/oe/ue/ss, other accents dropped, other characters one dash). The code `invalid` of a name becomes `name_invalid` for the text.
+- **2026-12-13 The space meter says the real size** ("6 kB of 200 MB", `UsageMeter`, made from the base's size format) and the meter of the file count appears from 80 % of its limit.
