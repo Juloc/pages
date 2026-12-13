@@ -12,6 +12,7 @@ public sealed class SiteRoutePart(ReadSite readSite, ReadRoute readRoute) : Part
 {
     private Site _site = default!;
     private RouteInfo _route = default!;
+    private bool _canWrite;
 
     public override string? TitleKey => "sites.route.title";
 
@@ -23,7 +24,8 @@ public sealed class SiteRoutePart(ReadSite readSite, ReadRoute readRoute) : Part
         var route = await c.Run(readRoute, id);
         if (!route.Ok) { c.Fail(route.Error!); return; }
         (_site, _route) = (site.Value, route.Value);
+        _canWrite = c.Allows(PagesHost.Perm.SitesWrite);
     }
 
-    public override IComponent Define() => new RouteStatus(_site, _route);
+    public override IComponent Define() => new RouteStatus(_site, _route, _canWrite);
 }

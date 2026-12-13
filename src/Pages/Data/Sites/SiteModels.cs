@@ -36,3 +36,9 @@ public static class SiteSettingKeys
     /// <summary>The names refused besides the defaults: the setting <c>pages.refusedNames</c>.</summary>
     public const string RefusedNames = "pages.refusedNames";
 }
+
+/// <summary>One file of an upload: the path as the browser sent it (checked by <c>UploadPaths.Read</c>), how to open its bytes, its size, and whether it came from the folder drop (then its first segment, the folder's own name, is dropped).</summary>
+public sealed record UploadItem(string Path, Func<Stream> Open, long Length, bool Folder);
+public sealed record SiteUpload(Guid Id, IReadOnlyList<UploadItem> Items);
+/// <summary>What an upload did: how many files were written and how many of them replaced a file; when it stopped early, the path it stopped at and why.</summary>
+public sealed record UploadOutcome(int Done, int Replaced, string? StoppedAt, Error? Stopped);

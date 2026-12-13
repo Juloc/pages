@@ -103,6 +103,57 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task The_row_menu_holds_only_the_actions_the_tap_does_not_do()
+    {
+        var id = await MakeSite("menu", "<p>x</p>");
+        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
+        var html = await Text(await Page($"/sites/{id:D}"));
+        static int Count(string text, string part) => text.Split(part).Length - 1;
+        // a text file: the tap is the editor (once, no second edit link), the menu offers the download
+        Assert.Equal(1, Count(html, $"/edit?path=index.html"));
+        Assert.Equal(1, Count(html, $"/download?path=index.html"));
+        // a picture: the tap is the download (once), no editor, the menu has no second download link
+        Assert.Equal(0, Count(html, $"/edit?path=logo.png"));
+        Assert.Equal(1, Count(html, $"/download?path=logo.png"));
+        Assert.Equal(1, Count(html, $"/move?path=logo.png"));
+        Assert.Equal(1, Count(html, $"/delete-file?path=logo.png"));
+    }
+
+    [Fact]
+    public async Task The_page_of_the_file_table_is_kept_through_the_row_links_and_every_file_action_and_a_gone_path_still_shows_the_right_page()
+    {
+        var id = await MakeSite("pager", "<p>x</p>");
+        for (var i = 0; i < 90; i++) Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, $"f{i:D3}.txt", new MemoryStream([1]), 1)));
+        // the third page starts after the last row of the second (40 rows a page)
+        var html = await Text(await Page($"/sites/{id:D}?after=f079.txt"));
+        Assert.Contains("f080.txt", html);
+        Assert.DoesNotContain("f079.txt", html);
+        Assert.Contains($"/sites/{id:D}/edit?path=f080.txt&amp;after=f079.txt", html);
+        Assert.Contains($"/sites/{id:D}/delete-file?path=f080.txt&amp;after=f079.txt", html);
+        Assert.Contains($"/sites/{id:D}/move?path=f080.txt&amp;after=f079.txt", html);
+        // the first page carries no after in its row links
+        var first = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains($"/sites/{id:D}/edit?path=f000.txt\"", first);
+        // an after that no file has (it was moved or deleted) starts at the next path in order; a value that is no path is the first page
+        var gone = await Text(await Page($"/sites/{id:D}?after=f0795.txt"));
+        Assert.Contains("f080.txt", gone);
+        Assert.DoesNotContain("f079.txt", gone);
+        Assert.Contains("f000.txt", await Text(await Page($"/sites/{id:D}?after=../x")));
+        // the dialogs and the editor go back to that page, and a post answers with it
+        var del = await Text(await Page($"/sites/{id:D}/delete-file?path=f080.txt&after=f079.txt"));
+        Assert.Contains($"/sites/{id:D}?after=f079.txt", del.Replace("&amp;", "&"));
+        var edit = await Text(await Page($"/sites/{id:D}/edit?path=f080.txt&after=f079.txt"));
+        Assert.Contains($"/sites/{id:D}?after=f079.txt", edit.Replace("&amp;", "&"));
+        var deleted = await PostForm($"/sites/{id:D}/delete-file?path=f080.txt&after=f079.txt");
+        Assert.Equal(HttpStatusCode.SeeOther, deleted.StatusCode);
+        Assert.EndsWith("?after=f079.txt", deleted.Headers.Location!.OriginalString);
+        var moved = await PostForm($"/sites/{id:D}/move?path=f081.txt&after=f079.txt", ("to", "g081.txt"));
+        Assert.EndsWith("?after=f079.txt", moved.Headers.Location!.OriginalString);
+        var saved = await PostForm($"/sites/{id:D}/edit?path=f082.txt&after=f079.txt", ("text", "a"));
+        Assert.EndsWith("?after=f079.txt", saved.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
     public async Task The_upload_checks_every_path_twice_drops_the_folder_name_and_keeps_the_limits()
     {
         var id = await MakeSite("up", "<p>x</p>");
@@ -128,6 +179,40 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Upload(id, ("files", "huge.bin", new byte[101 * 1024 * 1024]))).StatusCode);
         // the upload is a post only and needs the permission of a writer
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await Page($"/sites/{id:D}/upload")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_dialogs_of_a_file_refuse_a_missing_or_unknown_path_and_an_unknown_site()
+    {
+        var id = await MakeSite("dialogs", "<p>x</p>");
+        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "css/site.css", new MemoryStream([1]), 1)));
+        foreach (var dialog in new[] { "delete-file", "move" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/{dialog}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/{dialog}?path=nothing.html")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/{dialog}?path=cs")).StatusCode);          // a start of a folder name is no folder
+            Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{Guid.NewGuid():D}/{dialog}?path=index.html")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Page($"/sites/{id:D}/{dialog}?path=index.html")).StatusCode);
+        }
+        // a folder is asked as a folder, a file as a file
+        Assert.Equal(HttpStatusCode.OK, (await Page($"/sites/{id:D}/delete-file?path=css")).StatusCode);
+        Assert.Contains("everything in it", await Text(await Page($"/sites/{id:D}/delete-file?path=css")));
+        Assert.DoesNotContain("everything in it", await Text(await Page($"/sites/{id:D}/delete-file?path=index.html")));
+    }
+
+    [Fact]
+    public async Task A_stopped_upload_names_the_real_reason_and_how_many_files_were_written()
+    {
+        var id = await MakeSite("stop", "<p>x</p>");
+        var small = new byte[] { 1, 2, 3 };
+        // the second of three files is over the limit of a file: the first stays, the third is not tried
+        var stopped = await Upload(id, ("files", "a.txt", small), ("files", "big.bin", new byte[51 * 1024 * 1024]), ("files", "c.txt", small));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stopped.StatusCode);
+        var html = await Text(stopped);
+        Assert.Contains("larger than 50 MB", html);
+        Assert.Contains("Uploaded before it stopped: 1", html);
+        Assert.Contains("big.bin", html);
+        Assert.Equal(new[] { "a.txt", "index.html" }, (await PathsOf(id)).Order().ToArray());
     }
 
     [Fact]
@@ -198,6 +283,8 @@ public sealed partial class PipelineTests
         Assert.Contains("Draft, only you can see it.", draft);
         Assert.DoesNotContain("No route", draft);
         Assert.DoesNotContain("by hand", draft);
+        Assert.DoesNotContain("preview host", draft, StringComparison.OrdinalIgnoreCase);       // the settings page explains the preview host, not the site page (review U-5)
+        Assert.DoesNotContain("root of its host", draft);
 
         await Publish(id);
         var published = await Text(await Page($"/sites/{id:D}"));
@@ -209,6 +296,18 @@ public sealed partial class PipelineTests
         Assert.DoesNotContain("<details open", published);                                 // closed until the person opens it
         Assert.DoesNotContain("No route", published);
         Assert.DoesNotContain("Check now", published);
+    }
+
+    [Fact]
+    public async Task A_published_site_whose_domain_was_emptied_says_so_in_its_own_sentence_and_not_that_publishing_needs_one()
+    {
+        var id = await MakeSite("emptied", "<p>x</p>");
+        await Publish(id);
+        await Settings("", "");
+        var html = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains("Online, but without an address", html);
+        Assert.DoesNotContain("Publishing needs a domain", html);
+        Assert.Contains("href=\"/settings\"", html);
     }
 
     [Theory]

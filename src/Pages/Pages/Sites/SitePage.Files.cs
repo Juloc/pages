@@ -22,7 +22,7 @@ public sealed partial class SitePage
                 new FileDrop(address + "/upload", "folder") { Folder = true, Id = "drop-folder", HintKey = "files.drop_hint_folder", SubmitKey = "files.upload_folder" }).Class("drops"));
         Column<SiteFile>[] columns =
         [
-            new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, address + (CanEdit(f) ? "/edit" : "/download") + "?path=" + Uri.EscapeDataString(f.Path)) },
+            new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, address + (CanEdit(f) ? "/edit" : "/download") + "?path=" + Uri.EscapeDataString(f.Path) + SiteBack.Extra(_after)) },
             new("app.files.col.size", static (ref Html h, SiteFile f) => h.Bytes(f.Bytes)) { End = true },
         ];
         parts.Add(new Table<SiteFile>(_files, columns, "files.none") { LabelKey = "app.files.title", ShowActionsOnPhone = true, Actions = (ref Html h, SiteFile f) => RowActions(ref h, f, address) });
@@ -32,19 +32,19 @@ public sealed partial class SitePage
 
     private static string Tone(long value, long max) => value * 100 >= max * 95 ? "danger" : value * 100 >= max * 80 ? "warn" : "";
 
-    private bool CanEdit(SiteFile f) => _canWrite && ContentTypes.IsText(f.Type) && f.Bytes <= ReadSiteText.MaxBytes;
+    private bool CanEdit(SiteFile f) => _canWrite && ReadSiteText.Offers(f.Type, f.Bytes);
 
     private void RowActions(ref Html h, SiteFile f, string address)
     {
-        var q = "?path=" + Uri.EscapeDataString(f.Path);
+        var q = "?path=" + Uri.EscapeDataString(f.Path) + SiteBack.Extra(_after);
         var items = new List<MenuItem>();
-        if (CanEdit(f)) items.Add(MenuItem.Link("common.edit", address + "/edit" + q, Ic.Edit));
-        items.Add(MenuItem.Link("app.files.download", address + "/download" + q, "download"));
+        // the tap on the row is the editor, or the download when the file cannot be edited: the menu holds the other actions only (review U-4)
+        if (CanEdit(f)) items.Add(MenuItem.Link("app.files.download", address + "/download" + q, "download"));
         if (_canWrite)
         {
             items.Add(MenuItem.Link("files.rename", address + "/move" + q, "folder"));
             items.Add(MenuItem.Link("common.delete", address + "/delete-file" + q, Ic.Trash, danger: true));
         }
-        new Menu("files.more", [.. items]).Write(ref h);
+        if (items.Count > 0) new Menu("files.more", [.. items]).Write(ref h);
     }
 }
