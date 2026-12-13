@@ -145,6 +145,14 @@ public sealed class RouteEngine(IRouteStore store, IProxyClient client, IProxyCo
         if (wait > TimeSpan.Zero) return wait;
         _budget.Record(false, now);
         var reply = await client.ListAsync(ct);
+        if (reply.Outcome == ProxyOutcome.TooLarge)
+        {
+            // the proxy is up and answers, only the list is more than we read: look again at the usual pace, but asks and deletes go on (no block)
+            Good(now);
+            _lastPoll = now;
+            _force = false;
+            return TimeSpan.Zero;
+        }
         if (!reply.Ok) return Trouble(reply.Outcome, reply.RetryAfter, now);
         Good(now);
         _lastPoll = now;

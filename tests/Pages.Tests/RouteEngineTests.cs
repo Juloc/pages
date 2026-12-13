@@ -328,6 +328,19 @@ public sealed class RouteEngineTests
     }
 
     [Fact]
+    public async Task An_oversized_list_does_not_block_asks_and_does_not_show_as_unreachable()
+    {
+        _proxy.OversizedList = true;
+        _store.Ask("blog");
+        await Run(TimeSpan.FromSeconds(60));                                         // the list is asked again and again, and cannot be read
+        Assert.True(_proxy.Requests.Count(r => r.Method == "GET") >= 2);
+        _store.Ask("shop");
+        await Run(TimeSpan.FromSeconds(6));
+        Assert.True(_proxy.Routes.ContainsKey("shop.example.com"));                  // the ask went out at once, no backoff in the way
+        Assert.Null(_status.Read(_clock.GetUtcNow()).Trouble);
+    }
+
+    [Fact]
     public async Task Hosts_the_proxy_lists_that_are_not_ours_are_not_touched()
     {
         _proxy.Foreign.Add("other.example.com");

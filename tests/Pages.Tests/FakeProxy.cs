@@ -33,6 +33,8 @@ public sealed class FakeProxy : HttpMessageHandler
     public Func<HttpRequestMessage, HttpResponseMessage>? Always { get; set; }
     /// <summary>Every DELETE answers 429 with this many seconds (the daily limit).</summary>
     public int? DeleteLimit { get; set; }
+    /// <summary>The list answers a body over the list cap (the app holds very many routes).</summary>
+    public bool OversizedList { get; set; }
     /// <summary>Runs inside every request, before it is answered (method, path): something that happens at the app while the call is under way.</summary>
     public Action<string, string>? During { get; set; }
 
@@ -72,6 +74,8 @@ public sealed class FakeProxy : HttpMessageHandler
         if (request.Headers.Authorization?.ToString() != "Bearer " + Key) return Status(401);
         var rest = path[Door.Length..];
         if (rest == "/grant") return Json(200, new { name = "pages", label = "Pages", mode = "public", domains = new[] { "example.com" }, patterns = Array.Empty<string>(), anyName = true, max = Max, used = Routes.Count, newNamesPerDay = 20, enabled = true });
+        if (rest == "/routes" && request.Method == HttpMethod.Get && OversizedList)
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"items\":[" + new string(' ', HttpProxyClient.MaxListBody) + "]}", System.Text.Encoding.UTF8, "application/json") };
         if (rest == "/routes" && request.Method == HttpMethod.Get)
             // the real proxy app (0.2 and later) answers the list as {"items": [...]}
             return Json(200, new { items = Routes.Values.Select(Answer).Concat(Foreign.Select(f => (object)new { host = f, @protected = false, state = "active", since = DateTimeOffset.UtcNow, certificate = new { state = "valid", notAfter = DateTimeOffset.UtcNow.AddDays(60) } })).ToArray() });

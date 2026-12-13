@@ -62,10 +62,18 @@ public sealed class ProxyClientTests
     }
 
     [Fact]
-    public async Task An_answer_larger_than_64_KB_is_not_read()
+    public async Task A_list_of_100_KB_is_read_and_one_over_the_list_cap_is_told_apart_from_unreachable()
     {
-        _proxy.Always = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[" + new string(' ', HttpProxyClient.MaxBody) + "]") };
-        Assert.Equal(ProxyOutcome.Unreachable, (await Client.ListAsync(Ct)).Outcome);
+        var pad = new string(' ', 100 * 1024);
+        _proxy.Always = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[" + pad + "]") };
+        var big = await Client.ListAsync(Ct);
+        Assert.Equal(ProxyOutcome.Ok, big.Outcome);
+        Assert.Empty(big.Value!);
+        _proxy.Always = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[" + new string(' ', HttpProxyClient.MaxListBody) + "]") };
+        Assert.Equal(ProxyOutcome.TooLarge, (await Client.ListAsync(Ct)).Outcome);
+        // the other calls keep 64 KB
+        _proxy.Always = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{" + new string(' ', HttpProxyClient.MaxBody) + "}") };
+        Assert.Equal(ProxyOutcome.TooLarge, (await Client.PutAsync("a.example.com", Ct)).Outcome);
     }
 
     [Fact]

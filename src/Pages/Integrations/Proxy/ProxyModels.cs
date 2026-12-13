@@ -9,7 +9,8 @@ public sealed record ProxyRoute(string Host, bool Protected, string State, strin
 /// <summary>The public part of this app's grant at the proxy.</summary>
 public sealed record ProxyGrant(string Name, string Label, string Mode, string[] Domains, string[] Patterns, bool AnyName, int Max, int Used, int NewNamesPerDay, bool Enabled);
 
-public enum ProxyOutcome { Ok, Unauthorized, RateLimited, Unreachable, Invalid }
+/// <summary><c>TooLarge</c>: the proxy answered, but with a body over the cap of that call (not a sign that it is down).</summary>
+public enum ProxyOutcome { Ok, Unauthorized, RateLimited, Unreachable, Invalid, TooLarge }
 
 /// <summary>
 /// The answer of one call: a value, or one of the four kinds of trouble. A refusal of the proxy is an ordinary value (state <c>refused</c>), not trouble.
