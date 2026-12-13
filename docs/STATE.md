@@ -12,13 +12,20 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 - **Feature state:** sites and files, the sites port (8081, public, split by local port first in the pipeline), publish/unpublish, preview host, `external` switch, the proxy-app client (automatic route, built in 0.2.0 and live since 2026-12-01), hub sign-in from the base. After 1.0 are planned: the site kit and AI builder ([AI-SITES.md](AI-SITES.md)) and connect without key pasting (base 1.1 part, caddy offers the granting half).
 - Scope: [SCOPE.md](SCOPE.md); design: [ARCHITECTURE.md](ARCHITECTURE.md); decisions and stopgaps: [DECISIONS.md](DECISIONS.md).
 
-## Next step
+## Next step (hand-over 2026-12-13 evening, work moves to the dev VM)
 
-1. **User test 2026-12-12/13 done** (`docs/USER-TEST-2026-12-12.md`). Round 1 (P-01 to P-03, P-07 to P-13) and base 2.0.0 are merged on `dev` and looked at in a browser (375 and 1440, light and dark). Base findings B-01 to B-06, B-05 and P-14 are with the base chief (2.0.1).
-2. **Round 2, owner's choices of 2026-12-13:** a tap on a file opens the editor, other actions in a row menu, no file page (branch `feat/file-list`); one clear state line, one state badge in the list (branch `feat/state-line`); one upload box that sends on choosing (waits for a base `FileDrop` option). Pictures go to the owner before the merge.
-3. **No stopgaps (owner, 2026-12-13):** `FileRowActions` goes with round 2; `PreviewButton` (PostButton in a new tab) and `SiteDownload` (a page answers a file) wait for base parts and block the 1.0 release.
-4. The release (1.0; `dev` into `main`, tag, GitHub Release) and the deploy: only with the owner's yes. **Keep the stack's password file and back up the volume first** (the live database has a random password in its volume, `BASE_DB_PASSWORD_FILE`; the new Compose files carry `POSTGRES_PASSWORD: app`, so a careless update locks the app out of its database).
-5. `docs/MOVE-1.0.md` and `docs/migration-1.0.md` go away with the release.
+**Branches on GitHub:**
+- `dev`: user-test round 1 and base 2.0.0, full check green (6282595), plus this page.
+- `review/round-2`: round 2 of the owner's choices (a tap on a file opens the editor or the download, other actions in a row menu, the file page gone; one state line "Entwurf, nur du siehst sie." / "Online unter <address>", one badge in the list) and the fixes of the review of 2026-12-13 (`docs/reviews/2026-12-13-FIXES.md`: store, sites, serving, proxy, pages). Quick check green (7bf1cf1); the full check with walkthrough and one gate review were running at hand-over. **Next: run `base/tools/check.sh` on it; if green and the gate review (`docs/reviews/`) has no high finding, merge into `dev`.** Not looked at in a browser yet (C-10): the row menu, the state line, the upload dialog with the count line.
+- The `fix/review-*`, `feat/file-list`, `feat/state-line` branches are merged into `review/round-2`; delete them after it is in `dev`.
+
+**Waiting for base dev.4** (base chief): `IPersonDeleting` (V-3: clean up a person's sites before the delete), `PageResult.File` (removes the `SiteDownload` stopgap), `ClientInfo.Host` (S-1: refuse a name or host that would lock the app out). With the second base chief: `PostButton` in a new tab (removes the `PreviewButton` stopgap), `FileDrop` that sends on choosing with files and folder in one box (the owner's "one upload box").
+
+**No release while a stopgap is in the app** (owner, 2026-12-13): two remain, `PreviewButton` and `SiteDownload`. No owner approvals for builds; pictures of look changes go to the coordinator for him to see when he has time.
+
+**Base findings** B-01 (switch title cut on a phone), B-03 (+ floats while scrolling), B-05, B-06 (update toast covers the first field) and P-14 are with the base chief.
+
+**Only on the old PC, not needed:** a throwaway probe stack and headless browser profile in a temp folder (local test data only).
 
 ## How to start, test, publish
 
@@ -29,7 +36,6 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Known deviations and not verified
 
-- `base/tools/check.sh` (full, with walkthrough) green on `dev` 6282595, 2026-12-13.
 - Three stopgaps for parts the base lacks (file download page, `PostButton` with target, `RowAction` with a path), reported to the base chief again on 2026-12-13, listed in DECISIONS.md.
 - `ListenPorts`: with `ASPNETCORE_URLS` set (developer tools) both ports bind to loopback; production unchanged (accepted).
 - **Seen in the pictures, not fixed:** on a wide screen the round + button still floats over the content while scrolling (base 2.0.0, B-03); the meter at 1950 of 2000 files runs past the card's edge (base `Meter`). On `/settings` the Test and Save buttons of the proxy card stand in one row (a8ce90a): looked at 375 px and 1440 px, light and dark, with script; not without script; the key field sits close under the row.
