@@ -19,7 +19,7 @@ public sealed class UploadSiteFiles(SiteStore store, SiteFileStore files) : Serv
     {
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
         // what is there already, to tell which files an upload replaces (P-10)
-        var existing = (await files.ListAsync(c.In.Id, c.Ct)).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        var existing = (await files.ListAsync(c.UserId, c.In.Id, c.Ct)).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         var (done, replaced) = (0, 0);
         foreach (var item in c.In.Items)
         {
@@ -27,7 +27,7 @@ public sealed class UploadSiteFiles(SiteStore store, SiteFileStore files) : Serv
             if (path.Split('/').Any(s => s.StartsWith('.'))) continue;
             if (SitePaths.Normalize(path) is not { } clean) return Finish(done, replaced, path, ReadSiteFile.PathInvalid, c);
             await using var stream = item.Open();
-            var written = await files.WriteAsync(c.In.Id, clean, stream, item.Length, c.Ct);
+            var written = await files.WriteAsync(c.UserId, c.In.Id, clean, stream, item.Length, ct: c.Ct);
             if (!written.Ok) return Finish(done, replaced, clean, written.Error!, c);
             done++;
             if (existing.Remove(clean)) replaced++;
