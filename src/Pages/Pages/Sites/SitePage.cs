@@ -10,7 +10,7 @@ namespace Pages.Sites;
 /// </summary>
 [Page("/sites/{id:guid}", PagesHost.Perm.SitesRead, MaxBody = 4096)]
 [Budget(Calls = 3, Trips = 9)]     // ReadSiteFiles and ReadRoute run the stores of 0.x with their own connections (fconns); every store call is one trip
-public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRoute readRoute, PublishSite publish, UnpublishSite unpublish, AskRoute ask, CheckRoute check, UpdateSite update) : Page
+public sealed partial class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRoute readRoute, PublishSite publish, UnpublishSite unpublish, AskRoute ask, CheckRoute check, UpdateSite update) : Page
 {
     /// <summary>How many files one page of the table shows; a site holds at most 2000.</summary>
     public const int FilesPerPage = 40;
@@ -69,66 +69,10 @@ public sealed class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRou
             page.Action(new LinkButton(address + "/rename", "sites.rename", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true });
             page.Action(new LinkButton(address + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, IconOnly = true });
         }
-        var published = _site.State == "published";
-        page.Add(new Card("sites.publishing",
-            new El(Tag.Div, new El(Tag.Div, new Badge(RouteWords.PublishedKey(_site), RouteWords.PublishedKind(_site))).Class("cluster"), new El(Tag.P, new T(published ? "sites.published_text" : "sites.draft_text")).Class("muted")).Class("stack").Class("s"),
-            new LiveRegion(RouteLive.Region, address + "/route", RouteLive.Stream, new RouteStatus(_site, _route)),
-            PublishButtons(address, published)));
+        page.Add(PublishCard(address));
         page.Add(new Card("app.files.title", FilesBody(address)));
         page.Add(new Card("sites.settings", SettingsBody(address)));
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton(address + "/new-file", "files.new", ButtonKind.Primary) { IconName = Ic.Plus }));
-    }
-
-    private IComponent PublishButtons(string address, bool published)
-    {
-        if (!_canWrite) return new El(Tag.Div);
-        var buttons = new List<IComponent>();
-        // without a domain a site has no address: no publish button (the route box says what is needed); a site that is already published can still be taken back
-        if (published) buttons.Add(new PostButton(address, "sites.unpublish") { Kind = ButtonKind.Outline, Mini = false, Name = "do", Value = "unpublish" });
-        else if (_route.Host is not null) buttons.Add(new PostButton(address, "sites.publish") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Check, Name = "do", Value = "publish" });
-        if (_route.PreviewAvailable) buttons.Add(new PreviewButton(address + "/preview", "sites.preview"));
-        var row = new El(Tag.Div, [.. buttons]).Class("cluster");
-        return _route.PreviewAvailable ? row : new El(Tag.Div, row, new El(Tag.P, new T("sites.preview_none")).Class("muted")).Class("stack").Class("s");
-    }
-
-    private IComponent FilesBody(string address)
-    {
-        var parts = new List<IComponent>
-        {
-            new UsageMeter(_site.Bytes, SiteLimits.MaxSite) { Tone = Tone(_site.Bytes, SiteLimits.MaxSite) },
-        };
-        // the count of files only when it is near its limit (80 % and more): far from it the meter says nothing a person needs (P-11)
-        if (_site.Files * 100L >= SiteLimits.MaxFiles * 80L)
-            parts.Add(new Meter(_site.Files, SiteLimits.MaxFiles) { LabelKey = "files.count", TextKey = "files.count_text", Tone = Tone(_site.Files, SiteLimits.MaxFiles) });
-        parts.Add(new El(Tag.P, new T("files.limits")).Class("muted"));
-        if (_canWrite)
-            parts.Add(new El(Tag.Div,
-                new FileDrop(address + "/upload", "files") { Multiple = true, Id = "drop-files", HintKey = "app.files.drop_hint", SubmitKey = "app.files.upload" },
-                new FileDrop(address + "/upload", "folder") { Folder = true, Id = "drop-folder", HintKey = "files.drop_hint_folder", SubmitKey = "files.upload_folder" }).Class("drops"));
-        Column<SiteFile>[] columns =
-        [
-            new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, FileAddress(address, f)) },
-            new("app.files.col.size", static (ref Html h, SiteFile f) => h.Bytes(f.Bytes)) { End = true },
-        ];
-        parts.Add(new Table<SiteFile>(_files, columns, "files.none") { LabelKey = "app.files.title", Actions = (ref Html h, SiteFile f) => RowActions(ref h, f, address) });
-        parts.Add(new Pager(_next is { } next ? address + "?after=" + Uri.EscapeDataString(next) : null));
-        return new El(Tag.Div, [.. parts]).Class("stack");
-    }
-
-    private static string Tone(long value, long max) => value * 100 >= max * 95 ? "danger" : value * 100 >= max * 80 ? "warn" : "";
-
-    internal static string FileAddress(string address, SiteFile f) => address + "/file?path=" + Uri.EscapeDataString(f.Path);
-
-    private void RowActions(ref Html h, SiteFile f, string address)
-    {
-        var q = "?path=" + Uri.EscapeDataString(f.Path);
-        if (ContentTypes.IsText(f.Type) && f.Bytes <= ReadSiteText.MaxBytes && _canWrite) FileRowActions.Link(ref h, address + "/edit" + q, "common.edit", Ic.Edit);
-        FileRowActions.Link(ref h, address + "/download" + q, "app.files.download", "download");
-        if (_canWrite)
-        {
-            FileRowActions.Link(ref h, address + "/move" + q, "files.rename", "folder");
-            FileRowActions.Link(ref h, address + "/delete-file" + q, "common.delete", Ic.Trash, danger: true);
-        }
     }
 
     private IComponent SettingsBody(string address)
