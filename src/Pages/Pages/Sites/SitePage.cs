@@ -4,7 +4,7 @@ using Base.Ui;
 namespace Pages.Sites;
 
 /// <summary>
-/// One site (<c>/sites/{id}</c>): publishing (state, the route at the proxy as a live region, publish or take back, preview), the files (a table with the quiet actions of a row, the upload with <see cref="FileDrop"/> for files and for a folder, a new file,
+/// One site (<c>/sites/{id}</c>): publishing (state, the route at the proxy as a live region, publish or take back, preview), the files (a table whose rows open the editor or the download and hold the other actions in one menu, the upload with <see cref="FileDrop"/> for files and for a folder, a new file,
 /// the limits as meters), and the switches of the site. The buttons are small forms that post to this page with <c>do</c> saying which (publish, unpublish, ask, check, settings); rename, delete, upload and preview are pages of their own.
 /// Three service calls (the site, its files, its route); the files and the route are <c>Execute</c> services around the old stores, which keep their own connections, so the budget names the trips (docs/DECISIONS.md).
 /// </summary>

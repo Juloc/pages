@@ -94,6 +94,15 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
+    public async Task A_file_row_links_to_the_editor_and_holds_no_page_of_the_file()
+    {
+        var id = await MakeSite("rows", "<p>x</p>");
+        var html = await Text(await Page($"/sites/{id:D}"));
+        Assert.Contains($"/sites/{id:D}/edit?path=index.html", html);
+        Assert.DoesNotContain("/file?path=", html);
+    }
+
+    [Fact]
     public async Task The_upload_checks_every_path_twice_drops_the_folder_name_and_keeps_the_limits()
     {
         var id = await MakeSite("up", "<p>x</p>");
