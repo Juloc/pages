@@ -69,7 +69,7 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders)
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             var temp = Path.Combine(Path.GetDirectoryName(target)!, ".upload-" + Guid.NewGuid().ToString("N"));
             // an overwrite keeps the old file as a dot-file beside it until the booking is committed (the repair knows ".old-*")
-            var backup = Path.Combine(Path.GetDirectoryName(target)!, ".old-" + Guid.NewGuid().ToString("N"));
+            var backup = Path.Combine(Path.GetDirectoryName(target)!, ".old-" + SiteRepair.OldTag(Path.GetFileName(target)) + "-" + Guid.NewGuid().ToString("N"));
             var kept = false;
             var placed = false;
             var committed = false;

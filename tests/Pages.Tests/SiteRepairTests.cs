@@ -57,6 +57,51 @@ public sealed class SiteRepairTests : IDisposable
         Assert.Empty(plan.DeleteRows);
     }
 
+    private static Dictionary<Guid, Dictionary<string, byte[]>> One(Guid site, string content) =>
+        new() { [site] = new() { ["dir/p.html"] = Sha(content) } };
+
+    private string PutOld(Guid site, string rel, string text)
+    {
+        var dir = Path.GetDirectoryName(rel.Replace('/', Path.DirectorySeparatorChar)) ?? "";
+        return Put(site, Path.Combine(dir, ".old-" + SiteRepair.OldTag(Path.GetFileName(rel)) + "-" + Guid.NewGuid().ToString("N")).Replace('\\', '/'), text);
+    }
+
+    [Fact]
+    public void A_crash_before_the_commit_puts_the_old_file_back_and_shelves_the_new_one()
+    {
+        var a = Guid.NewGuid();
+        Put(a, "dir/p.html", "new");
+        var old = PutOld(a, "dir/p.html", "old");
+        var plan = SiteRepair.Make(_root, One(a, "old"));
+        Assert.Equal([(old, Path.Combine(_root, a.ToString("N"), "dir", "p.html"))], plan.RestoreFiles);
+        Assert.Empty(plan.QuarantineFiles);
+        Assert.Empty(plan.DeleteFiles);
+    }
+
+    [Fact]
+    public void A_crash_after_the_commit_keeps_the_new_file_and_removes_the_old_copy()
+    {
+        var a = Guid.NewGuid();
+        Put(a, "dir/p.html", "new");
+        var old = PutOld(a, "dir/p.html", "old");
+        var plan = SiteRepair.Make(_root, One(a, "new"));
+        Assert.Equal([old], plan.DeleteFiles);
+        Assert.Empty(plan.RestoreFiles);
+        Assert.Empty(plan.QuarantineFiles);
+    }
+
+    [Fact]
+    public void An_old_copy_that_matches_neither_version_goes_to_the_quarantine()
+    {
+        var a = Guid.NewGuid();
+        Put(a, "dir/p.html", "new");
+        var old = PutOld(a, "dir/p.html", "other");
+        var plan = SiteRepair.Make(_root, One(a, "third"));
+        Assert.Equal([old], plan.QuarantineFiles);
+        Assert.Empty(plan.RestoreFiles);
+        Assert.Empty(plan.DeleteFiles);
+    }
+
     [Fact]
     public void An_upload_leftover_never_takes_over_a_booking()
     {
