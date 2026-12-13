@@ -14,10 +14,11 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step
 
-1. User test of every page at 375/768/1440, light and dark, also in the JulOS window; faults in `docs/USER-TEST-2026-12-12.md`, fixed in rounds on `dev`.
-2. Base synced to 2.0.0 (2026-12-13, branch sync/base-2.0.0, not merged); next: make the pictures again (`dev/screenshots.sh`).
-3. The release (1.0; `dev` into `main`, tag, GitHub Release) and the deploy: only with the owner's yes. **Keep the stack's password file and back up the volume first** (the live database has a random password in its volume, `BASE_DB_PASSWORD_FILE`; the new Compose files carry `POSTGRES_PASSWORD: app`, so a careless update locks the app out of its database).
-4. `docs/MOVE-1.0.md` and `docs/migration-1.0.md` go away with the release.
+1. **User test 2026-12-12/13 done** (`docs/USER-TEST-2026-12-12.md`). Round 1 (P-01 to P-03, P-07 to P-13) and base 2.0.0 are merged on `dev` and looked at in a browser (375 and 1440, light and dark). Base findings B-01 to B-06, B-05 and P-14 are with the base chief (2.0.1).
+2. **Round 2, owner's choices of 2026-12-13:** a tap on a file opens the editor, other actions in a row menu, no file page (branch `feat/file-list`); one clear state line, one state badge in the list (branch `feat/state-line`); one upload box that sends on choosing (waits for a base `FileDrop` option). Pictures go to the owner before the merge.
+3. **No stopgaps (owner, 2026-12-13):** `FileRowActions` goes with round 2; `PreviewButton` (PostButton in a new tab) and `SiteDownload` (a page answers a file) wait for base parts and block the 1.0 release.
+4. The release (1.0; `dev` into `main`, tag, GitHub Release) and the deploy: only with the owner's yes. **Keep the stack's password file and back up the volume first** (the live database has a random password in its volume, `BASE_DB_PASSWORD_FILE`; the new Compose files carry `POSTGRES_PASSWORD: app`, so a careless update locks the app out of its database).
+5. `docs/MOVE-1.0.md` and `docs/migration-1.0.md` go away with the release.
 
 ## How to start, test, publish
 
@@ -28,10 +29,10 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Known deviations and not verified
 
-- `base/tools/check.sh` is green but for the file rules (the base has no v2 tag; `check-app.sh --head` is clean but for the `Serving/` layout warning).
-- Three stopgaps for parts the base lacks (file download page, `PostButton` with target, `RowAction` with a path), reported to the base chief, listed in DECISIONS.md.
+- `base/tools/check.sh` (full, with walkthrough) green on `dev` 6282595, 2026-12-13.
+- Three stopgaps for parts the base lacks (file download page, `PostButton` with target, `RowAction` with a path), reported to the base chief again on 2026-12-13, listed in DECISIONS.md.
 - `ListenPorts`: with `ASPNETCORE_URLS` set (developer tools) both ports bind to loopback; production unchanged (accepted).
-- **Seen in the pictures, not fixed:** on a wide screen the round + button floats over the content (base shell); the meter at 1950 of 2000 files runs past the card's edge (base `Meter`). On `/settings` the Test and Save buttons of the proxy card stand in one row (a8ce90a): looked at 375 px and 1440 px, light and dark, with script; not without script; the key field sits close under the row.
+- **Seen in the pictures, not fixed:** on a wide screen the round + button still floats over the content while scrolling (base 2.0.0, B-03); the meter at 1950 of 2000 files runs past the card's edge (base `Meter`). On `/settings` the Test and Save buttons of the proxy card stand in one row (a8ce90a): looked at 375 px and 1440 px, light and dark, with script; not without script; the key field sits close under the row.
 - **Not checked:** the real file picker and folder upload; the sites port over real HTTPS behind the proxy (`ForwardedHeaders` deliberately not applied there, the host comes from the `Host` header as passed); the SQL of `PreviewStore` by a unit test (checked by running only); sign-in against a running hub and the app inside a real hub window; a registered service worker on the preview host (the browser pane refuses all workers); the quarantine folder in a running container; the states cert_pending, removing, busy, key refused, unreachable of the proxy client in a browser (tests only); the English texts and German text lengths in new dialogs on a phone.
 - All drafts share one preview origin; accepted for 1.0 with one author (ARCHITECTURE.md). A site's `.svg`/`.html` runs script on its own origin (decision: a site is as trusted as its one author). The sites port limits only concurrent requests (64, then 503); a per-address limit is the proxy's job. `Cross-Origin-Resource-Policy: same-origin` blocks hotlinking, deliberately. Unicode paths compare byte for byte.
 - Base issue, not ours: the base's session cookie loses `__Host-` without HTTPS.
