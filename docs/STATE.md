@@ -14,8 +14,10 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step (hand-over 2026-12-13 evening, work moves to the dev VM)
 
+**2026-12-13 night (7ba62b1):** base 2.0.1-dev.9, download through the base (stopgap `SiteDownload` gone), V-3 person clean-up, S-1 own-host refusal, G-2 (the repair restores the booked version of an overwrite cut by a crash); full GitHub check green for both merges. Not looked at in a browser yet.
+
 **On `dev` (c041b5b and after):** user-test round 1, base 2.0.0, round 2 of the owner's choices (a tap on a file opens the editor or the download, other actions in a row menu, the file page gone; one state line "Entwurf, nur du siehst sie." / "Online unter <address>", one badge in the list) and the fixes of the review of 2026-12-13 (`docs/reviews/2026-12-13-FIXES.md`). The full check with walkthrough was green on 7bf1cf1; the two gate fixes after it (901aeb1) passed the quick check. **Not looked at in a browser yet (C-10):** the row menu, the state line, the upload dialog with the count line, the proxy card's new line; do it first on the dev VM (375 and 1440, light and dark) and send pictures to the coordinator.
-**Open from the review:** G-2 (low, crash recovery of `.old-*`), G-4 (ask base about generic memories `HostMemory`/`SingleFlight`).
+**Open from the review:** G-4 (ask base about generic memories `HostMemory`/`SingleFlight`).
 
 **Done with base 2.0.1-dev.9:** `IPersonDeleting` (V-3, `PersonSitesCleanup`), `PageResult.File` / `PageContext.File` (`SiteDownload` is gone, `SiteDownloadPage` replaces it), `ClientInfo.Host` (S-1, `UpdatePagesSettings`). **Still waiting for base:** `PostButton` with a new-tab target (removes the `PreviewButton` stopgap) and a `FileDrop` with files and folder in one box that sends on choosing (the owner's "one upload box"); dev.9 has neither.
 
