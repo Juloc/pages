@@ -1,0 +1,55 @@
+using Base.Accounts;
+using Base.Service;
+using Microsoft.Extensions.DependencyInjection;
+using Pages.Proxy;
+using Pages.Settings;
+using Pages.Sites;
+
+namespace Pages.Tests;
+
+/// <summary>What base 2.0.1 gave: the clean-up of a deleted person's sites (V-3) and the refusal of a host that would lock the owner out (S-1).</summary>
+public sealed partial class PipelineTests
+{
+    [Fact]
+    public async Task Deleting_a_person_removes_their_sites_their_folders_and_queues_their_routes_and_leaves_the_others()
+    {
+        await SetUpProxy();
+        var (other, _) = await _kit.AddPersonAsync("leaver", "admin");
+        var mine = await MakeSite("mine", "<p>mine</p>");
+        var theirs = Ok(await Run(Svc<CreateSite>(), new SiteRequest("theirs"), person: other)).Id;
+        var theirs2 = Ok(await Run(Svc<CreateSite>(), new SiteRequest("theirs2"), person: other)).Id;
+        Ok(await Run(Svc<PublishSite>(), theirs, person: other));
+        await Pump();
+        Assert.True(_proxy.Routes.ContainsKey("theirs.example.com"));
+        var folders = Svc<SiteFolders>();
+        Assert.True(Directory.Exists(folders.Of(theirs)));
+
+        Ok(await Run(Svc<DeletePerson>(), new DeletePersonInput(other)));
+
+        Assert.False(Directory.Exists(folders.Of(theirs)));
+        Assert.False(Directory.Exists(folders.Of(theirs2)));
+        Assert.True(Directory.Exists(folders.Of(mine)));
+        Assert.Equal(["theirs.example.com"], await Removals());
+        Assert.Equal(["mine"], Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Page.Items.Select(s => s.Name).ToArray());
+        Assert.Empty(await Svc<SiteStore>().IdsOfAsync(other));
+    }
+
+    [Fact]
+    public async Task A_domain_or_preview_host_that_is_or_covers_the_host_of_the_app_is_refused()
+    {
+        async Task<Base.Core.Result<None>> Save(string domain, string preview, string? host) =>
+            await Run(Svc<UpdatePagesSettings>(), new PagesSettings(domain, preview, ""), host: host);
+
+        var same = await Save("app.example.com", "", "app.example.com");
+        Refused(same, "invalid");
+        Assert.True(same.Error!.Fields!.ContainsKey("domain"));
+        Assert.True((await Save("example.com", "", "app.example.com")).Error!.Fields!.ContainsKey("domain"));       // covers it
+        var preview = await Save("sites.example.com", "app.example.com", "app.example.com");
+        Assert.True(preview.Error!.Fields!.ContainsKey("previewHost"));
+        Assert.True((await Save("sites.example.com", "APP.example.com", "app.example.com")).Error!.Fields!.ContainsKey("previewHost"));
+
+        Ok(await Save("sites.example.com", "preview.example.com", "app.example.com"));                              // a sibling is fine
+        Ok(await Save("badexample.com", "", "app.example.com"));                                                    // a suffix of the name is no parent
+        Ok(await Save("app.example.com", "", null));                                                                // host unknown (a job): nothing to compare
+    }
+}

@@ -17,9 +17,9 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 **On `dev` (c041b5b and after):** user-test round 1, base 2.0.0, round 2 of the owner's choices (a tap on a file opens the editor or the download, other actions in a row menu, the file page gone; one state line "Entwurf, nur du siehst sie." / "Online unter <address>", one badge in the list) and the fixes of the review of 2026-12-13 (`docs/reviews/2026-12-13-FIXES.md`). The full check with walkthrough was green on 7bf1cf1; the two gate fixes after it (901aeb1) passed the quick check. **Not looked at in a browser yet (C-10):** the row menu, the state line, the upload dialog with the count line, the proxy card's new line; do it first on the dev VM (375 and 1440, light and dark) and send pictures to the coordinator.
 **Open from the review:** G-2 (low, crash recovery of `.old-*`), G-4 (ask base about generic memories `HostMemory`/`SingleFlight`).
 
-**Waiting for base dev.4** (base chief): `IPersonDeleting` (V-3: clean up a person's sites before the delete), `PageResult.File` (removes the `SiteDownload` stopgap), `ClientInfo.Host` (S-1: refuse a name or host that would lock the app out). With the second base chief: `PostButton` in a new tab (removes the `PreviewButton` stopgap), `FileDrop` that sends on choosing with files and folder in one box (the owner's "one upload box").
+**Done with base 2.0.1-dev.9:** `IPersonDeleting` (V-3, `PersonSitesCleanup`), `PageResult.File` / `PageContext.File` (`SiteDownload` is gone, `SiteDownloadPage` replaces it), `ClientInfo.Host` (S-1, `UpdatePagesSettings`). **Still waiting for base:** `PostButton` with a new-tab target (removes the `PreviewButton` stopgap) and a `FileDrop` with files and folder in one box that sends on choosing (the owner's "one upload box"); dev.9 has neither.
 
-**No release while a stopgap is in the app** (owner, 2026-12-13): two remain, `PreviewButton` and `SiteDownload`. No owner approvals for builds; pictures of look changes go to the coordinator for him to see when he has time.
+**No release while a stopgap is in the app** (owner, 2026-12-13): one remains, `PreviewButton`. No owner approvals for builds; pictures of look changes go to the coordinator for him to see when he has time.
 
 **Base findings** B-01 (switch title cut on a phone), B-03 (+ floats while scrolling), B-05, B-06 (update toast covers the first field) and P-14 are with the base chief.
 
@@ -34,7 +34,7 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Known deviations and not verified
 
-- Three stopgaps for parts the base lacks (file download page, `PostButton` with target, `RowAction` with a path), reported to the base chief again on 2026-12-13, listed in DECISIONS.md.
+- One stopgap for a part the base lacks (`PostButton` with a target), listed in DECISIONS.md; `RowAction` with a path was not re-checked here.
 - `ListenPorts`: with `ASPNETCORE_URLS` set (developer tools) both ports bind to loopback; production unchanged (accepted).
 - **Seen in the pictures, not fixed:** on a wide screen the round + button still floats over the content while scrolling (base 2.0.0, B-03); the meter at 1950 of 2000 files runs past the card's edge (base `Meter`). On `/settings` the Test and Save buttons of the proxy card stand in one row (a8ce90a): looked at 375 px and 1440 px, light and dark, with script; not without script; the key field sits close under the row.
 - **Not checked:** the real file picker and folder upload; the sites port over real HTTPS behind the proxy (`ForwardedHeaders` deliberately not applied there, the host comes from the `Host` header as passed); the SQL of `PreviewStore` by a unit test (checked by running only); sign-in against a running hub and the app inside a real hub window; a registered service worker on the preview host (the browser pane refuses all workers); the quarantine folder in a running container; the states cert_pending, removing, busy, key refused, unreachable of the proxy client in a browser (tests only); the English texts and German text lengths in new dialogs on a phone.

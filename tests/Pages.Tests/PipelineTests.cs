@@ -34,12 +34,12 @@ public sealed partial class PipelineTests : IAsyncLifetime
     private T Svc<T>() where T : class => _kit.App.Services.GetRequiredService<T>();
 
     /// <summary>Calls a service as a person of the app (the request scope of the base, as a page would): <paramref name="confirmed"/> is a fresh proof for a step-up.</summary>
-    private async Task<Result<TOut>> Run<TIn, TOut>(Service<TIn, TOut> service, TIn input, bool confirmed = true, string role = "admin", bool signedIn = true)
+    private async Task<Result<TOut>> Run<TIn, TOut>(Service<TIn, TOut> service, TIn input, bool confirmed = true, string role = "admin", bool signedIn = true, Guid? person = null, string? host = null)
     {
         await using var scope = _kit.App.Services.CreateAsyncScope();
         var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
-        rs.SetClient(new ClientInfo("192.0.2.7", "test agent"));
-        if (signedIn) rs.UseCaller(new Caller(_admin, role, "tester", Caller.DefaultLanguage, Caller.DefaultTheme, null, Guid.NewGuid(), "", false, confirmed ? DateTimeOffset.UtcNow : null));
+        rs.SetClient(new ClientInfo("192.0.2.7", "test agent", Host: host));
+        if (signedIn) rs.UseCaller(new Caller(person ?? _admin, role, "tester", Caller.DefaultLanguage, Caller.DefaultTheme, null, Guid.NewGuid(), "", false, confirmed ? DateTimeOffset.UtcNow : null));
         return await rs.Run(service, input, CancellationToken.None);
     }
 
