@@ -4,17 +4,20 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Where it stands
 
-- **Live on the server: 0.2.1** (base 0.3.4, released 2026-12-04). `dev` is **not** released.
-- **`dev` is the 1.0 move, complete (P0 to P4 merged, 2026-12-07):** base dev 2.0.0-dev.1 (e2a9de5); services in layers (`Service/Sites`, `Service/Settings`), every screen a server page that works without script, the route state a live region, upload with folders, preview, settings; old 0.x interface removed; Compose and Dockerfile from the base template (health check in the image); CI pinned; Dependabot monthly; README as product page; `docs/DEVELOPMENT.md`, `docs/LESSONS.md`, changelog entry 1.0.0. Details: [MOVE-1.0.md](MOVE-1.0.md).
+- **Live on the server: 1.0.0-dev.1** (dev release, base 2.0.0-dev.68; deployed 2026-12-11 with the owner's yes, volume and database backed up first, way back to 0.2.1 prepared). The last real release is 0.2.1; `dev` into `main` (1.0) is **not** done.
+- **Store:** `store/install.json` in tag `v1.0.0-dev.1` carries the running stack's volume layout; the image is public on ghcr; Pages is in the JulOS store catalog. Taking over the running stack is the docker-app chat's work (two gaps reported to it).
+- **Owner, 2026-12-11:** no rebuild of the interface, only the store integration (the phone-view draft is not built). **2026-12-13:** continue the user test (handover `user-test-brief.md`), fixes on `dev`, deploys only with his yes.
+- **`dev` is the 1.0 move, complete (P0 to P4 merged, 2026-12-07):** base dev 2.0.0-dev.1 at the time (now 2.0.0-dev.68); services in layers (`Service/Sites`, `Service/Settings`), every screen a server page that works without script, the route state a live region, upload with folders, preview, settings; old 0.x interface removed; Compose and Dockerfile from the base template (health check in the image); CI pinned; Dependabot monthly; README as product page; `docs/DEVELOPMENT.md`, `docs/LESSONS.md`, changelog entry 1.0.0. Details: [MOVE-1.0.md](MOVE-1.0.md).
 - **Fix round 1 (2026-12-06, on `dev`):** rename data loss fixed (commit first, then move; the repair heals by hash and quarantines instead of deleting). The quarantine folder `/data/sites-quarantine` is never emptied by the app: a person looks at it and removes it by hand. Open from the audit (low): an overwrite whose commit fails has already replaced the old file.
 - **Feature state:** sites and files, the sites port (8081, public, split by local port first in the pipeline), publish/unpublish, preview host, `external` switch, the proxy-app client (automatic route, built in 0.2.0 and live since 2026-12-01), hub sign-in from the base. After 1.0 are planned: the site kit and AI builder ([AI-SITES.md](AI-SITES.md)) and connect without key pasting (base 1.1 part, caddy offers the granting half).
 - Scope: [SCOPE.md](SCOPE.md); design: [ARCHITECTURE.md](ARCHITECTURE.md); decisions and stopgaps: [DECISIONS.md](DECISIONS.md).
 
 ## Next step
 
-1. Sync the base to 2.0.0 when it is released, then make the pictures again (`dev/screenshots.sh`).
-2. The release (1.0; `dev` into `main`, tag, GitHub Release) and the deploy: only with the owner's yes. **Keep the stack's password file and back up the volume first** (the live database has a random password in its volume, `BASE_DB_PASSWORD_FILE`; the new Compose files carry `POSTGRES_PASSWORD: app`, so a careless update locks the app out of its database).
-3. `docs/MOVE-1.0.md` and `docs/migration-1.0.md` go away with the release.
+1. User test of every page at 375/768/1440, light and dark, also in the JulOS window; faults in `docs/USER-TEST-2026-12-12.md`, fixed in rounds on `dev`.
+2. Sync the base to 2.0.0 when it is released (not yet on 2026-12-13, newest tag dev.74), then make the pictures again (`dev/screenshots.sh`).
+3. The release (1.0; `dev` into `main`, tag, GitHub Release) and the deploy: only with the owner's yes. **Keep the stack's password file and back up the volume first** (the live database has a random password in its volume, `BASE_DB_PASSWORD_FILE`; the new Compose files carry `POSTGRES_PASSWORD: app`, so a careless update locks the app out of its database).
+4. `docs/MOVE-1.0.md` and `docs/migration-1.0.md` go away with the release.
 
 ## How to start, test, publish
 
