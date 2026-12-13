@@ -277,10 +277,10 @@ public sealed class SiteServerTests : IDisposable
         var ctx = new DefaultHttpContext();
         ctx.Connection.LocalPort = SiteServer.Port;
         ctx.Request.Host = new HostString("app.example.com");
-        Assert.True(SiteServer.IsSitesRequest(ctx));
-        ctx.Connection.LocalPort = 8080;
+        Assert.Equal(SiteServer.Branch.Sites, SiteServer.BranchOf(ctx));
+        ctx.Connection.LocalPort = SiteServer.AppPort;
         ctx.Request.Host = new HostString("blog.example.com");   // a site's host on the app port is still the app
-        Assert.False(SiteServer.IsSitesRequest(ctx));
+        Assert.Equal(SiteServer.Branch.App, SiteServer.BranchOf(ctx));
     }
 
     [Theory]
@@ -291,6 +291,9 @@ public sealed class SiteServerTests : IDisposable
     [InlineData("blog.example.com", null, null)]
     [InlineData("blogexample.com", "example.com", null)]
     [InlineData(".example.com", "example.com", null)]
+    [InlineData("a_b.example.com", "example.com", null)]
+    [InlineData("-a.example.com", "example.com", null)]
+    [InlineData("a-.example.com", "example.com", null)]
     public void The_name_of_a_site_comes_from_the_host(string host, string? domain, string? name) => Assert.Equal(name, SiteDirectory.NameOf(host, domain));
 
     // ---- the preview host (2c)

@@ -20,8 +20,6 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
     public static Branch BranchOf(HttpContext ctx, int appPort = AppPort, int sitesPort = Port) =>
         ctx.Connection.LocalPort == sitesPort ? Branch.Sites : ctx.Connection.LocalPort == appPort ? Branch.App : Branch.Nothing;
 
-    public static bool IsSitesRequest(HttpContext ctx, int port = Port) => ctx.Connection.LocalPort == port;
-
     private const string DefaultPage =
         "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Not found</title>" +
         "<body style=\"font:1.1rem system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0\"><p>Nothing here.</p>";
