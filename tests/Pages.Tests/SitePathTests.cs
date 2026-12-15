@@ -86,10 +86,10 @@ public class SitePathTests
 
     [Theory]
     [InlineData(1, 0L, 0, null, null)]
-    [InlineData(52428800L, 0L, 0, null, null)]
-    [InlineData(52428801L, 0L, 0, null, "file_too_large")]
-    [InlineData(1000L, 209715200L, 5, null, "site_too_large")]
-    [InlineData(1000L, 209715200L, 5, 1000L, null)]               // replacing: the old size does not count twice
+    [InlineData(50_000_000L, 0L, 0, null, null)]
+    [InlineData(50_000_001L, 0L, 0, null, "file_too_large")]
+    [InlineData(1000L, 200_000_000L, 5, null, "site_too_large")]
+    [InlineData(1000L, 200_000_000L, 5, 1000L, null)]               // replacing: the old size does not count twice
     [InlineData(10L, 100L, 2000, null, "too_many_files")]
     [InlineData(10L, 100L, 2000, 10L, null)]                      // replacing does not add a file
     public void Limits(long size, long siteBytes, int siteFiles, long? replaced, string? expected) =>
