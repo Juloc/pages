@@ -110,6 +110,21 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Parts with script", "Wake a sleeping resource", "The question before a step that needs a machine that is asleep, and its progress (WakeAsk, decision 734): a blocking dialog with the sentence of what lies there, the facts, \"cancel\" (quiet), an optional \"wait\" choice and the main action, which is a normal form post with the form's token. After the post the app writes WakeAsk.Waking: the steps (done, now, open), the seconds against the estimate, and \"close\". With script the part asks the status address (GET, JSON {state, step, readyInSeconds, error?}) every 3 seconds while the dialog is open, goes on when it is ready and shows the error text of the code (err.<code> of the app's texts) when it failed; without script a refresh link does it. The words are the app's (texts or keys); these examples use made-up data.", typeof(WakeAsk), typeof(WakeStep), typeof(WakeWord))]
+    private static IComponent WakeAskExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new WakeAsk(WakeWord.Key("catalog.wake.title"), WakeWord.Key("catalog.wake.what"),
+                [(WakeWord.Key("catalog.wake.f_time"), WakeWord.Key("catalog.wake.v_time")), (WakeWord.Key("catalog.wake.f_awake"), WakeWord.Key("catalog.wake.v_awake")), (WakeWord.Key("catalog.wake.f_next"), WakeWord.Key("catalog.wake.v_next"))],
+                WakeWord.Key("catalog.wake.main"), "/base/catalog", "/base/catalog") { WaitText = WakeWord.Key("catalog.wake.wait"), WaitAction = "/base/catalog", Id = "wake-ask-form" },
+            WakeAsk.Waking(WakeWord.Key("catalog.wake.title"),
+                [new WakeStep("signal", WakeWord.Key("catalog.wake.s_signal"), ApplyState.Done), new WakeStep("answers", WakeWord.Key("catalog.wake.s_answers"), ApplyState.Running), new WakeStep("share", WakeWord.Key("catalog.wake.s_share"))],
+                42, 120, "/base/catalog/wake-status", "/base/catalog", "/base/catalog", "/base/catalog", ["wake_unreachable"])).Class("stack");
+        // the app's status address answers {"state":"waking","step":"answers","readyInSeconds":70}, then {"state":"ready"} or {"state":"error","error":"wake_unreachable"}
+        // end
+    }
+
     private sealed record Spend(Guid Id, DateOnly Day, string Name, string Place, decimal Amount);
 
     // the example's own "today" (made-up data; an app takes it from its TimeProvider in the person's zone)
@@ -211,13 +226,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "File drop", "A real file input in a real form (multipart, the session's token first), so it works without script. With script the field takes dropped files (it lights up while you drag over it), a button opens the chooser, the chosen files are listed with their sizes and can be removed, and a file that does not fit is refused in words. This form posts to the catalogue, whose body limit is 64 KiB: an upload page needs a larger MaxBody and reads c.Request.Form.Files. Folder chooses a whole folder: each file arrives with its path inside it, and UploadPaths.Read checks them (no .. , no absolute path, no backslash, no control characters, caps on depth, count and bytes). Capture (\"environment\" or \"user\", with Accept = \"image/*\") makes a phone open its camera for a picture instead of the chooser.", typeof(FileDrop), typeof(UploadPaths))]
+    [Example("Parts with script", "File drop", "A real file input in a real form (multipart, the session's token first), so it works without script. With script the field takes dropped files (it lights up while you drag over it), a button opens the chooser, the chosen files are listed with their sizes and can be removed, and a file that does not fit is refused in words. This form posts to the catalogue, whose body limit is 64 KiB: an upload page needs a larger MaxBody and reads c.Request.Form.Files. Folder chooses a whole folder: each file arrives with its path inside it, and UploadPaths.Read checks them (no .. , no absolute path, no backslash, no control characters, caps on depth, count and bytes). FilesAndFolder is one box with two choosers (files, folder) that also takes a dropped folder, each file arriving with its path inside it; SendOnChoose posts the form as soon as something is chosen or dropped (the button stays without script). Capture (\"environment\" or \"user\", with Accept = \"image/*\") makes a phone open its camera for a picture instead of the chooser.", typeof(FileDrop), typeof(UploadPaths))]
     private static IComponent FileDropExample()
     {
         // show
         return new El(Tag.Div,
             new FileDrop("/base/catalog", "file") { HintKey = "catalog.live.drop.hint", Accept = ".csv,.txt", Multiple = true },
             new FileDrop("/base/catalog", "site") { Folder = true, Id = "drop-folder", HintKey = "catalog.live.drop.folder_hint" },
+            // FilesAndFolder: one box for dropped files and dropped folders (and two choosers); SendOnChoose posts as soon as something is chosen
+            new FileDrop("/base/catalog", "both") { FilesAndFolder = true, SendOnChoose = true, Id = "drop-both", HintKey = "catalog.live.drop.both_hint" },
             // Capture: a phone opens its camera (the back one) for a picture instead of the file chooser
             new FileDrop("/base/catalog", "photo") { Accept = "image/*", Capture = "environment", Id = "drop-camera", HintKey = "catalog.live.drop.camera_hint" }).Class("stack");
         // end
