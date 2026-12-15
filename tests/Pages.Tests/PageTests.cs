@@ -159,14 +159,16 @@ public sealed partial class PipelineTests
         var id = await MakeSite("up", "<p>x</p>");
         var small = new byte[] { 1, 2, 3 };
         // a way out is refused before anything is written, in a file name as in a folder
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("folder", "site/../x", small))).StatusCode);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("folder", "/etc/x", small))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "site/../x", small))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "/etc/x", small))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "..\\x", small))).StatusCode);
         Assert.Equal(new[] { "index.html" }, (await PathsOf(id)).ToArray());
-        // a file, a folder (its own name is not part of the path) and a dot-file (left out)
-        var ok = await Upload(id, ("files", "a.txt", small), ("folder", "mysite/css/a.css", small), ("folder", "mysite/.git/config", small));
+        // a folder alone (its own name is not part of the path) with a dot-file (left out); then a file and a folder together (the folder keeps its name)
+        var ok = await Upload(id, ("files", "mysite/css/a.css", small), ("files", "mysite/.git/config", small));
         Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
-        Assert.Equal(new[] { "a.txt", "css/a.css", "index.html" }, (await PathsOf(id)).Order().ToArray());
+        Assert.Equal(new[] { "css/a.css", "index.html" }, (await PathsOf(id)).Order().ToArray());
+        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(id, ("files", "a.txt", small), ("files", "more/b.css", small))).StatusCode);
+        Assert.Equal(new[] { "a.txt", "css/a.css", "index.html", "more/b.css" }, (await PathsOf(id)).Order().ToArray());
         // nothing chosen is said, not a silent success
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post($"/sites/{id:D}/upload", new MultipartFormDataContent { { new StringContent("x"), "other" } })).StatusCode);
         // a file of 51 MB is refused by the limit of a file, 49 MB is taken
@@ -179,6 +181,22 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Upload(id, ("files", "huge.bin", new byte[101 * 1024 * 1024]))).StatusCode);
         // the upload is a post only and needs the permission of a writer
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await Page($"/sites/{id:D}/upload")).StatusCode);
+    }
+
+    [Fact]
+    public async Task One_upload_box_takes_a_folder_in_the_field_files_and_lands_it_with_its_folders()
+    {
+        var id = await MakeSite("up1", "<p>x</p>");
+        var small = new byte[] { 1, 2, 3 };
+        var ok = await Upload(id, ("files", "pics/img/a.png", small), ("files", "pics/b.png", small), ("files", "c.txt", small));
+        Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
+        Assert.Equal(new[] { "c.txt", "index.html", "pics/b.png", "pics/img/a.png" }, (await PathsOf(id)).Order().ToArray());   // a folder and a file: names kept
+        var one = await MakeSite("up2", "<p>x</p>");
+        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(one, ("files", "site/index.html", small), ("files", "site/css/a.css", small))).StatusCode);
+        Assert.Equal(new[] { "css/a.css", "index.html" }, (await PathsOf(one)).Order().ToArray());                                 // one folder: it is the site
+        var two = await MakeSite("up3", "<p>x</p>");
+        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(two, ("files", "css/a.css", small), ("files", "js/a.css", small))).StatusCode);
+        Assert.Equal(new[] { "css/a.css", "index.html", "js/a.css" }, (await PathsOf(two)).Order().ToArray());                     // two folders: never merged
     }
 
     [Fact]
@@ -359,12 +377,13 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
-    public async Task Deleting_a_site_asks_for_a_proof_first_and_the_site_stays()
+    public async Task Deleting_a_site_asks_really_first_and_the_site_stays()
     {
         var id = await MakeSite("keep", "<p>x</p>");
         var asked = await PostForm($"/sites/{id:D}/delete");
-        Assert.Equal(HttpStatusCode.SeeOther, asked.StatusCode);
-        Assert.StartsWith("/confirm", asked.Headers.Location!.OriginalString);
+        // no press: the same page answers "Really?" (decision 762) with the purpose, and nothing is deleted
+        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
+        Assert.Contains("value=\"sites.delete\"", await asked.Content.ReadAsStringAsync());
         Ok(await Run(Svc<ReadSite>(), id));
         // the question page names the site
         Assert.Contains("keep", await Text(await Page($"/sites/{id:D}/delete")));
@@ -431,9 +450,9 @@ public sealed partial class PipelineTests
         Assert.Equal("example.com", Ok(await Run(Svc<ReadPagesSettings>(), default)).Domain);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm("/settings", ("do", "sites"), ("domain", "not a host"))).StatusCode);
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm("/settings", ("do", "proxy"), ("url", FakeProxy.Address))).StatusCode);
-        // the key is a step-up of its own: the session of this test has no fresh proof, so the post leads to the confirm page and nothing is saved
+        // the key is a step-up of its own: a post without the press answers "Really?" on the same page and nothing is saved
         var key = await PostForm("/settings", ("do", "key"), ("key", FakeProxy.Key));
-        Assert.StartsWith("/confirm", key.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, key.StatusCode);
         Assert.False(Ok(await Run(Svc<ReadProxySettings>(), default)).KeySet);
         Ok(await Run(Svc<ChangeProxyKey>(), new ProxyKeyRequest(FakeProxy.Key)));
         var shown = await Text(await Page("/settings"));

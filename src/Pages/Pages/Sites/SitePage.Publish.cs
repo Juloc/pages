@@ -21,7 +21,7 @@ public sealed partial class SitePage
         // without a domain a site has no address: no publish button (the route box says what is needed); a site that is already published can still be taken back
         if (published) buttons.Add(new PostButton(address, "sites.unpublish") { Kind = ButtonKind.Outline, Mini = false, Name = "do", Value = "unpublish" });
         else if (_route.Host is not null) buttons.Add(new PostButton(address, "sites.publish") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Check, Name = "do", Value = "publish" });
-        if (_route.PreviewAvailable) buttons.Add(new PreviewButton(address + "/preview", "sites.preview"));
+        if (_route.PreviewAvailable) buttons.Add(new PostButton(address + "/preview", "sites.preview") { NewTab = true, Kind = ButtonKind.Outline, Mini = false, IconName = "external" });
         // no row without a button; a missing preview host is explained on the settings page, not here (review U-5)
         return buttons.Count == 0 ? [state] : [state, new El(Tag.Div, [.. buttons]).Class("cluster")];
     }

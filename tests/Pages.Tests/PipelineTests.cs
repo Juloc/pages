@@ -40,6 +40,9 @@ public sealed partial class PipelineTests : IAsyncLifetime
         var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
         rs.SetClient(new ClientInfo("192.0.2.7", "test agent", Host: host));
         if (signedIn) rs.UseCaller(new Caller(person ?? _admin, role, "tester", Caller.DefaultLanguage, Caller.DefaultTheme, null, Guid.NewGuid(), "", false, confirmed ? DateTimeOffset.UtcNow : null));
+        // a step-up service runs only when the button of its form pressed it (decision 762); the scope's internal switch stands in for that press
+        if (confirmed && service.Info.StepUp is { } purpose)
+            typeof(RequestScope).GetMethod("ConfirmByButton", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(rs, [purpose]);
         return await rs.Run(service, input, CancellationToken.None);
     }
 
