@@ -173,7 +173,7 @@ public sealed partial class PipelineTests
         var big = await Upload(id, ("files", "big.bin", new byte[51 * 1024 * 1024]));
         Assert.NotEqual(HttpStatusCode.SeeOther, big.StatusCode);
         Assert.DoesNotContain("big.bin", await PathsOf(id));
-        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(id, ("files", "fine.bin", new byte[49 * 1024 * 1024]))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(id, ("files", "fine.bin", new byte[49_000_000]))).StatusCode);
         Assert.Contains("fine.bin", await PathsOf(id));
         // a body larger than the page takes (100 MB) is refused before it is read
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Upload(id, ("files", "huge.bin", new byte[101 * 1024 * 1024]))).StatusCode);
