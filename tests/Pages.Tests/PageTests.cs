@@ -159,12 +159,12 @@ public sealed partial class PipelineTests
         var id = await MakeSite("up", "<p>x</p>");
         var small = new byte[] { 1, 2, 3 };
         // a way out is refused before anything is written, in a file name as in a folder
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("folder", "site/../x", small))).StatusCode);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("folder", "/etc/x", small))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "site/../x", small))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "/etc/x", small))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "..\\x", small))).StatusCode);
         Assert.Equal(new[] { "index.html" }, (await PathsOf(id)).ToArray());
         // a file, a folder (its own name is not part of the path) and a dot-file (left out)
-        var ok = await Upload(id, ("files", "a.txt", small), ("folder", "mysite/css/a.css", small), ("folder", "mysite/.git/config", small));
+        var ok = await Upload(id, ("files", "a.txt", small), ("files", "mysite/css/a.css", small), ("files", "mysite/.git/config", small));
         Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
         Assert.Equal(new[] { "a.txt", "css/a.css", "index.html" }, (await PathsOf(id)).Order().ToArray());
         // nothing chosen is said, not a silent success
@@ -179,6 +179,16 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Upload(id, ("files", "huge.bin", new byte[101 * 1024 * 1024]))).StatusCode);
         // the upload is a post only and needs the permission of a writer
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await Page($"/sites/{id:D}/upload")).StatusCode);
+    }
+
+    [Fact]
+    public async Task One_upload_box_takes_a_folder_in_the_field_files_and_lands_it_with_its_folders()
+    {
+        var id = await MakeSite("up1", "<p>x</p>");
+        var small = new byte[] { 1, 2, 3 };
+        var ok = await Upload(id, ("files", "pics/img/a.png", small), ("files", "pics/b.png", small), ("files", "c.txt", small));
+        Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
+        Assert.Equal(new[] { "b.png", "c.txt", "img/a.png", "index.html" }, (await PathsOf(id)).Order().ToArray());
     }
 
     [Fact]

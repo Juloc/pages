@@ -4,7 +4,7 @@ using Base.Ui;
 namespace Pages.Sites;
 
 /// <summary>
-/// The upload of files and of a folder (<c>/sites/{id}/upload</c>, a post only): the two <see cref="FileDrop"/>s of the site page post here, as a multipart form, so it works without script. Every path is untrusted and goes through two checks: the base's
+/// The upload of files and of a folder (<c>/sites/{id}/upload</c>, a post only): the one <see cref="FileDrop"/> of the site page (files and folders in one box) posts here, as a multipart form, so it works without script. Every path is untrusted and goes through two checks: the base's
 /// <see cref="UploadPaths.Read"/> (no <c>..</c>, no absolute path, no drive letter, caps on files, depth and bytes) and then the app's own <see cref="SitePaths.Normalize"/> inside <see cref="UploadSiteFiles"/> with the site's limits (50 MB a file,
 /// 200 MB and 2000 files a site). The writing itself (the dot-file skip, the dropped folder name, the count of replaced files) is <see cref="UploadSiteFiles"/>; a stopped upload shows its real reason here.
 /// <para>
@@ -12,7 +12,7 @@ namespace Pages.Sites;
 /// that is larger is uploaded in two goes. A single post is bounded because its body is buffered on disk by the server while it is read, and a post that never ends must not fill the disk.
 /// </para>
 /// </summary>
-[Page("/sites/{id:guid}/upload", PagesHost.Perm.SitesWrite, MaxBody = SiteUploadPage.MaxBody, PostOnly = true, ResumeOnStepUp = false)]
+[Page("/sites/{id:guid}/upload", PagesHost.Perm.SitesWrite, MaxBody = SiteUploadPage.MaxBody, PostOnly = true)]
 [Budget(Calls = 3, Trips = 2500)]     // one service call, but the store writes file by file (at most UploadPaths' 500 files), a few trips each
 public sealed class SiteUploadPage(UploadSiteFiles upload) : Page
 {
@@ -36,12 +36,10 @@ public sealed class SiteUploadPage(UploadSiteFiles upload) : Page
         try { files = (await c.Request.ReadFormAsync(c.Ct)).Files; }
         catch (InvalidDataException) { return PageResult.Fail(Error.Invalid("invalid", "The form could not be read.")); }
         var items = new List<UploadItem>();
-        foreach (var (field, folder) in new[] { ("files", false), ("folder", true) })
-        {
-            var read = UploadPaths.Read(files, field, Limits);
-            if (!read.Ok) return PageResult.Again(read.Error!);
-            items.AddRange(read.Value.Select(up => new UploadItem(up.Path, up.File.OpenReadStream, up.File.Length, folder)));
-        }
+        // one field "files" for both: a plain file has its name as path, a file of a folder its path inside the folder (a slash), whose first part is the dropped folder's name
+        var read = UploadPaths.Read(files, "files", Limits);
+        if (!read.Ok) return PageResult.Again(read.Error!);
+        items.AddRange(read.Value.Select(up => new UploadItem(up.Path, up.File.OpenReadStream, up.File.Length, up.Path.Contains('/'))));
         var result = await c.Run(upload, new SiteUpload(id, items));
         if (!result.Ok) return Answer.Of(result.Error!);
         var outcome = result.Value;
