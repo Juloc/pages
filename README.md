@@ -19,7 +19,7 @@ Pages keeps small static websites: give a site a name, put its files in, look at
 | ![The list of sites on a phone in light mode](docs/screenshots/list-phone-light.png) | ![The list of sites on a phone in dark mode](docs/screenshots/list-phone-dark.png) |
 | ![One site on a phone: publishing, the state of its address and its files](docs/screenshots/site-phone-light.png) | ![The form for a new site on a phone](docs/screenshots/new-phone-light.png) |
 
-![One site on a wide screen in dark mode: publishing, the state of its address, its files and the meters for space and number of files](docs/screenshots/site-wide-dark.png)
+![One site on a wide screen in dark mode: publishing, the state of its address, the one upload box for files and folders, and its files](docs/screenshots/site-wide-dark.png)
 
 ![A site that is close to its limits, with the meters nearly full, on a wide screen](docs/screenshots/busy-wide-light.png)
 
