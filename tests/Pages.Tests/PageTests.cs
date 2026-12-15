@@ -163,10 +163,12 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "/etc/x", small))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(id, ("files", "..\\x", small))).StatusCode);
         Assert.Equal(new[] { "index.html" }, (await PathsOf(id)).ToArray());
-        // a file, a folder (its own name is not part of the path) and a dot-file (left out)
-        var ok = await Upload(id, ("files", "a.txt", small), ("files", "mysite/css/a.css", small), ("files", "mysite/.git/config", small));
+        // a folder alone (its own name is not part of the path) with a dot-file (left out); then a file and a folder together (the folder keeps its name)
+        var ok = await Upload(id, ("files", "mysite/css/a.css", small), ("files", "mysite/.git/config", small));
         Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
-        Assert.Equal(new[] { "a.txt", "css/a.css", "index.html" }, (await PathsOf(id)).Order().ToArray());
+        Assert.Equal(new[] { "css/a.css", "index.html" }, (await PathsOf(id)).Order().ToArray());
+        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(id, ("files", "a.txt", small), ("files", "more/b.css", small))).StatusCode);
+        Assert.Equal(new[] { "a.txt", "css/a.css", "index.html", "more/b.css" }, (await PathsOf(id)).Order().ToArray());
         // nothing chosen is said, not a silent success
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post($"/sites/{id:D}/upload", new MultipartFormDataContent { { new StringContent("x"), "other" } })).StatusCode);
         // a file of 51 MB is refused by the limit of a file, 49 MB is taken
