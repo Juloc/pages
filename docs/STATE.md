@@ -14,7 +14,9 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step (hand-over 2026-12-13 evening, work moves to the dev VM)
 
-**2026-12-13 night (7ba62b1):** base 2.0.1-dev.9, download through the base (stopgap `SiteDownload` gone), V-3 person clean-up, S-1 own-host refusal, G-2 (the repair restores the booked version of an overwrite cut by a crash); full GitHub check green for both merges. Not looked at in a browser yet.
+**2026-12-15 (81ed809):** base 2.0.1-dev.30 (built by this chat in base, C-14); `PreviewButton` stopgap gone (`PostButton.NewTab`); ONE upload box that sends on choosing (files and folders; one folder alone is the site, several keep their names); limits in decimal bytes (the meter said 210 MB). Looked at locally at 375 and 1440, light and dark: upload sends and lists, preview form opens a new tab, download, row menu, state line. Not checked: a real OS folder drag; the live app (still 1.0.0-dev.1). Tests fake the step-up press through `RequestScope.ConfirmByButton` by reflection; ask base for a public test hook. Base look faults still open (toast covers the top while it shows).
+
+**2026-12-13 night (7ba62b1):** base 2.0.1-dev.9, download through the base (stopgap `SiteDownload` gone), V-3 person clean-up, S-1 own-host refusal, G-2 (the repair restores the booked version of an overwrite cut by a crash); full GitHub check green for both merges; looked at on 2026-12-15.
 **Next, in this order:** 1) look at dev in a browser (375 and 1440, light and dark): row menu, state line, upload dialog, proxy card, the own-host refusal in the settings, a download; 2) G-4: ask the base chief about `HostMemory`/`SingleFlight`.
 
 **On `dev` (c041b5b and after):** user-test round 1, base 2.0.0, round 2 of the owner's choices (a tap on a file opens the editor or the download, other actions in a row menu, the file page gone; one state line "Entwurf, nur du siehst sie." / "Online unter <address>", one badge in the list) and the fixes of the review of 2026-12-13 (`docs/reviews/2026-12-13-FIXES.md`). The full check with walkthrough was green on 7bf1cf1; the two gate fixes after it (901aeb1) passed the quick check. **Not looked at in a browser yet (C-10):** the row menu, the state line, the upload dialog with the count line, the proxy card's new line; do it first on the dev VM (375 and 1440, light and dark) and send pictures to the coordinator.
@@ -37,7 +39,7 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Known deviations and not verified
 
-- One stopgap for a part the base lacks (`PostButton` with a target), listed in DECISIONS.md; `RowAction` with a path was not re-checked here.
+- No stopgap left (base 2.0.1-dev.30 brought `PostButton.NewTab` and the one-box `FileDrop`).
 - `ListenPorts`: with `ASPNETCORE_URLS` set (developer tools) both ports bind to loopback; production unchanged (accepted).
 - **Seen in the pictures, not fixed:** on a wide screen the round + button still floats over the content while scrolling (base 2.0.0, B-03); the meter at 1950 of 2000 files runs past the card's edge (base `Meter`). On `/settings` the Test and Save buttons of the proxy card stand in one row (a8ce90a): looked at 375 px and 1440 px, light and dark, with script; not without script; the key field sits close under the row.
 - **Not checked:** the real file picker and folder upload; the sites port over real HTTPS behind the proxy (`ForwardedHeaders` deliberately not applied there, the host comes from the `Host` header as passed); the SQL of `PreviewStore` by a unit test (checked by running only); sign-in against a running hub and the app inside a real hub window; a registered service worker on the preview host (the browser pane refuses all workers); the quarantine folder in a running container; the states cert_pending, removing, busy, key refused, unreachable of the proxy client in a browser (tests only); the English texts and German text lengths in new dialogs on a phone.
@@ -58,7 +60,7 @@ Where each rule is tested is in the history file; the essentials:
 
 ## Open questions for the owner
 
-- The throwaway site `probe-<random>` (2026-12-01) is still published and its route live; take it back in pages (signed in) to also test the route removal.
+- The throwaway site `probe-<random>` (2026-12-01) is still published and its route live; the owner takes it back himself later (2026-12-15); chats do not sign in to the live app.
 - The release and deploy of 1.0 (his yes).
 
 Older history: [docs/history/STATE-until-2026-12-07.md](history/STATE-until-2026-12-07.md)
