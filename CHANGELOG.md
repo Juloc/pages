@@ -2,8 +2,15 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased (1.0.0)
+## 1.0.0 (2026-12-15)
 
+- New: one upload box for files and folders; it sends as soon as you choose or drop. One folder alone becomes the site; several folders keep their names.
+- New: a tap on a file opens it for editing (text) or downloads it; the other actions are in the row's menu. One state line says where a site stands.
+- New: the preview opens in a new tab.
+- New: when a person is deleted, their sites are deleted with them.
+- Changed: the settings refuse a sites domain or preview host that would cover the address of the app itself, so you cannot lock yourself out.
+- Changed: the limits are 50 MB per file and 200 MB per site in decimal units, as the meter shows them.
+- Fixed: a crash in the middle of overwriting a file no longer sends the old file to the quarantine; the start-up repair puts back the version that was saved.
 - Added: the image is published as `ghcr.io/juloc/pages` on every version tag (dev tags too), and `store/install.json` lets the docker app's store install the app.
 A new interface and a new Compose layout. Your sites, their files and their addresses stay as they are.
 
