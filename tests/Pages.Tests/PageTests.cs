@@ -369,12 +369,13 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
-    public async Task Deleting_a_site_asks_for_a_proof_first_and_the_site_stays()
+    public async Task Deleting_a_site_asks_really_first_and_the_site_stays()
     {
         var id = await MakeSite("keep", "<p>x</p>");
         var asked = await PostForm($"/sites/{id:D}/delete");
-        Assert.Equal(HttpStatusCode.SeeOther, asked.StatusCode);
-        Assert.StartsWith("/confirm", asked.Headers.Location!.OriginalString);
+        // no press: the same page answers "Really?" (decision 762) with the purpose, and nothing is deleted
+        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
+        Assert.Contains("value=\"sites.delete\"", await asked.Content.ReadAsStringAsync());
         Ok(await Run(Svc<ReadSite>(), id));
         // the question page names the site
         Assert.Contains("keep", await Text(await Page($"/sites/{id:D}/delete")));
@@ -441,9 +442,9 @@ public sealed partial class PipelineTests
         Assert.Equal("example.com", Ok(await Run(Svc<ReadPagesSettings>(), default)).Domain);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostForm("/settings", ("do", "sites"), ("domain", "not a host"))).StatusCode);
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm("/settings", ("do", "proxy"), ("url", FakeProxy.Address))).StatusCode);
-        // the key is a step-up of its own: the session of this test has no fresh proof, so the post leads to the confirm page and nothing is saved
+        // the key is a step-up of its own: a post without the press answers "Really?" on the same page and nothing is saved
         var key = await PostForm("/settings", ("do", "key"), ("key", FakeProxy.Key));
-        Assert.StartsWith("/confirm", key.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, key.StatusCode);
         Assert.False(Ok(await Run(Svc<ReadProxySettings>(), default)).KeySet);
         Ok(await Run(Svc<ChangeProxyKey>(), new ProxyKeyRequest(FakeProxy.Key)));
         var shown = await Text(await Page("/settings"));
