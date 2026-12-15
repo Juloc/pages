@@ -188,7 +188,13 @@ public sealed partial class PipelineTests
         var small = new byte[] { 1, 2, 3 };
         var ok = await Upload(id, ("files", "pics/img/a.png", small), ("files", "pics/b.png", small), ("files", "c.txt", small));
         Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
-        Assert.Equal(new[] { "b.png", "c.txt", "img/a.png", "index.html" }, (await PathsOf(id)).Order().ToArray());
+        Assert.Equal(new[] { "c.txt", "index.html", "pics/b.png", "pics/img/a.png" }, (await PathsOf(id)).Order().ToArray());   // a folder and a file: names kept
+        var one = await MakeSite("up2", "<p>x</p>");
+        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(one, ("files", "site/index.html", small), ("files", "site/css/a.css", small))).StatusCode);
+        Assert.Equal(new[] { "css/a.css", "index.html" }, (await PathsOf(one)).Order().ToArray());                                 // one folder: it is the site
+        var two = await MakeSite("up3", "<p>x</p>");
+        Assert.Equal(HttpStatusCode.SeeOther, (await Upload(two, ("files", "css/a.css", small), ("files", "js/a.css", small))).StatusCode);
+        Assert.Equal(new[] { "css/a.css", "index.html", "js/a.css" }, (await PathsOf(two)).Order().ToArray());                     // two folders: never merged
     }
 
     [Fact]

@@ -36,10 +36,13 @@ public sealed class SiteUploadPage(UploadSiteFiles upload) : Page
         try { files = (await c.Request.ReadFormAsync(c.Ct)).Files; }
         catch (InvalidDataException) { return PageResult.Fail(Error.Invalid("invalid", "The form could not be read.")); }
         var items = new List<UploadItem>();
-        // one field "files" for both: a plain file has its name as path, a file of a folder its path inside the folder (a slash), whose first part is the dropped folder's name
+        // one field "files" for both: a plain file has its name as path, a file of a folder its path with the folder's name first. ONE folder (every file under the same first
+        // part) is the site's content: its own name is dropped. Several folders, or folders and files together, keep their names, so css/a.css and js/a.css never meet.
         var read = UploadPaths.Read(files, "files", Limits);
         if (!read.Ok) return PageResult.Again(read.Error!);
-        items.AddRange(read.Value.Select(up => new UploadItem(up.Path, up.File.OpenReadStream, up.File.Length, up.Path.Contains('/'))));
+        var oneFolder = read.Value.Count > 0 && read.Value.All(up => up.Path.IndexOf('/') > 0)
+            && read.Value.Select(up => up.Path[..up.Path.IndexOf('/')]).Distinct(StringComparer.Ordinal).Count() == 1;
+        items.AddRange(read.Value.Select(up => new UploadItem(up.Path, up.File.OpenReadStream, up.File.Length, oneFolder)));
         var result = await c.Run(upload, new SiteUpload(id, items));
         if (!result.Ok) return Answer.Of(result.Error!);
         var outcome = result.Value;
