@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.1)
 
-- Changed: JulOS's store can link a running Pages again (an install link from the same hub keeps people and roles; base 2.0.1-dev.38).
+- Changed: JulOS's store can link a running Pages again (an install link from the same hub keeps people and roles; a first link keeps the local accounts; base 2.0.1-dev.39).
 
 ## 1.0.0 (2026-12-15)
 
