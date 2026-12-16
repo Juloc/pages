@@ -69,6 +69,11 @@ await app.StartAsync();
 
 The roles and their permissions are the one table of SEC-03: a person has one role, a page and a service name a permission, `admin` holds all of them.
 
+## Parts in other assemblies (decision 791)
+
+An app that takes parts from a library of its own names the assemblies in `BaseAppOptions.PartAssemblies` (default empty: nothing changes). The base then finds the part's services (and tools), pages and small parts, texts (`texts/de.txt`, `texts/en.txt` embedded, a further language's file is optional in a part) and embedded files (`assets/...`, the `p/<Class>.css` beside a page too) exactly as in the app's own assembly. The order is the base, then the parts in list order, then the app.
+**Duplicates stop the start** with a message that names both assemblies: a page or part path (the same method twice), a service of the same full name, a tool name, a file path (so a part names its own stylesheet `parts-x.css`, not `app.css`, and brings no `icons.app.svg` of its own), and a text key of two parts. A text key of the app that is also a part's replaces it only with `#! override` on the line above, the rule of every later text. **Migrations are not scanned:** the app keeps naming the migration sets of a part in `Migrations`, as today. A part that is the app's own assembly, a base assembly or listed twice stops the start.
+
 ## A page
 
 A page loads, then renders (PAGE-02): all data is there before the first byte is written, and rendering awaits nothing. It calls a service, never SQL.
@@ -326,6 +331,26 @@ moves an app of 0.x to 1.0 on a branch `migrate-1.0` of its repository (a clean 
 ```
 
 `Version` is not in `App.props`: each repository, app or the base sets it itself. A `PackageVersion` the repository names twice (its own and the base's) is reported by NuGet (NU1506), so take the own line out when the base has the package. The base's tables stay out of the repository's own with `Schema` (see "An own schema for the base").
+
+## Lifting all apps to a base tag (decision 790)
+
+After a base tag, `scripts/lift-apps.sh <tag> [--list file] [--only owner/repo] [--dry-run] [--jobs N]` carries every app of a private list to exactly that tag
+(`sync-base.sh --tag`, which refuses a missing tag and another major). The list is a file outside every repository (default `~/.config/base/apps.txt`): one
+`owner/repo` per line, `#` starts a comment, and the optional word `notrailer` after the repo leaves the `Co-Authored-By` trailer out of that app's commit:
+
+```
+# apps to lift
+example-owner/first-app
+example-owner/second-app  notrailer
+```
+
+Per app the script makes a fresh clone (`git clone --filter=blob:none`, never a local folder of the app) in `~/.cache/base-lift/<tag>/<repo>`, branches
+`base-lift/<tag>` from `origin/dev`, syncs, commits `Base <tag>` and runs the app's own `base/tools/check-gh.sh` (the full check on GitHub). Green: when `origin/dev`
+is still an ancestor, the branch is pushed to `dev` as a fast-forward (never forced) and the remote branch is deleted; when dev moved, dev is merged in once and
+checked again. Red or a conflict keeps the remote branch and names the run. Skipped with a reason: no branch `dev`, no `base/MANIFEST`, another major, already at the
+tag, a private repository. An app that edited files in `base/` is `blocked: base files edited` (the change belongs in the base first). Reports go to
+`${LIFT_REPORT:-~/projects/handover}`: `lift-<tag>.md` (repo, status, reason, commit on dev, run URL) and `lift-<tag>.rollout` (`repo commit` of the green ones).
+`--dry-run` stops after the sync and writes nothing.
 
 ## Check an app before a push
 
@@ -737,13 +762,14 @@ For an app that moves onto the base with people of its own, whose passwords are 
 6. **If the people never sign in,** the import still closes the first setup (AUTH-09: an account that is not blocked can sign in), and an app whose imported people have all gone stale has no administrator who can sign in. The way back is the emergency access (see "If nobody can sign in", decision 384, AUTH-16): it makes a new local administrator, who then invites the others.
 7. **A person of the hub** (JulOS) is unchanged: the hub sign-in needs none of this.
 
-## An app that signs in with a password alone (`BaseAppOptions.PasswordOnly`, decision 773, AUTH-06)
+## The second factor: the person's choice or the app's rule (`BaseAppOptions.SecondFactor`, decisions 773 and 789, AUTH-06)
 
-For an app that must work without a hub or another central sign-in and whose owner chose a right name and password alone. Default `false`: every app that does not set it asks for a second factor, as before.
+Default `SecondFactorMode.Optional` for every app, for every role, administrators too. An app whose people must have a second factor sets `SecondFactor = SecondFactorMode.Required`. The option `PasswordOnly` of 2.0.1-dev.32 to 41 is gone: an app that set `PasswordOnly = true` deletes the line (it is the default now); an app that wants the old default sets `SecondFactor = Required`.
 
-1. **The switch:** `new BaseAppOptions(id, name, assembly) { PasswordOnly = true }`. A person who has set no authenticator up is signed in by the right password at once (a session, no pending step); the limits on wrong tries, the alike answers and the history line stay as they are (AUTH-05, AUTH-08). A person who has an authenticator is still asked for its code, and remembered devices (AUTH-18) work as before.
-2. **No authenticator is forced:** the invitation (the password finishes it at the first step, one card) and the first sign-in of an imported person (the section above) make a person without one. The account page adds an authenticator (with its recovery codes) or removes it again with the current password (`/account/authenticator?remove=1`; the other devices are signed out, AUTH-10); with the switch off the last factor cannot be removed.
-3. **What stays:** the first setup, the emergency access and a registration still set an authenticator up, and a person of the hub is unchanged. Switching the option off again leaves a person without an authenticator unable to sign in: at the next start their sessions and tokens end, they no longer count as able to sign in (not for the first setup, not as the last administrator), so the setup code or the emergency access opens when nobody else is left; switching it on again restores them (not their sessions). The passkey path is not changed, but it follows the same rows: while the option is off such a person does not sign in by passkey either.
+1. **Optional (the default):** a person who has set no authenticator up is signed in by the right password at once (a session, no pending step); the limits on wrong tries, the alike answers and the history line stay as they are (AUTH-05, AUTH-08). A person who has an authenticator is still asked for its code, and remembered devices (AUTH-18) work as before.
+2. **No authenticator is forced:** the invitation (with an address for passkeys it offers "Create with a passkey" first, a person made so has no password and may add one within ten minutes of a passkey sign-in; if the passkey is lost, the sign-in page's small link "Lost your passkey?" (`/sign-in/lost`, a plain form) takes the name and one of the recovery codes shown at the invitation: it works once, only for a person without a password, makes a session whose ten minutes are open and lands on the account page with a notice to add a new passkey or a password, and every other answer looks like any wrong sign-in; the password way ends with an authenticator step that can be left for later) and the first sign-in of an imported person (the section above) make a person without one. The account page adds an authenticator (with its recovery codes) or removes it again with the current password (`/account/authenticator?remove=1`; the other devices are signed out, AUTH-10).
+3. **Required:** the old rule. A password alone opens nothing, the last factor cannot be removed and the authenticator step of an invitation cannot be left out.
+4. **What stays in both:** the first setup, the emergency access and a registration still set an authenticator up, and a person of the hub is unchanged. Changing the option to `Required` leaves a person without an authenticator unable to sign in: at the next start their sessions and tokens end, they no longer count as able to sign in (not for the first setup, not as the last administrator), so the setup code or the emergency access opens when nobody else is left; changing it back restores them (not their sessions). A person who has a passkey is not touched by either change: the passkey is their way in.
 
 ## Handing a sign-in back to a native app (decision 587, `PageResult.HandBack`)
 

@@ -231,6 +231,7 @@ speak.label = Vorlesen
 speak.no_voice = Keine Stimme für diese Sprache auf diesem Gerät
 passkey.sign_in = Mit Passkey anmelden
 passkey.add = Passkey hinzufügen
+passkey.create = Mit Passkey anlegen
 passkey.or_password = oder mit Passwort
 passkey.name = Name des Passkeys
 passkey.default_name = Passkey

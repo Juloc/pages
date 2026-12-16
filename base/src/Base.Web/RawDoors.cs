@@ -71,6 +71,7 @@ public static class RawDoors
         new("GET", JobPaths.Events, DoorProof.Key),
         new("POST", PasskeyPaths.LoginBegin, DoorProof.Origin),
         new("POST", PasskeyPaths.LoginFinish, DoorProof.Origin),
+        new("POST", PasskeyPaths.InviteBegin, DoorProof.Origin),
         new("POST", PasskeyPaths.RegisterBegin, DoorProof.Session),
         new("POST", PasskeyPaths.RegisterFinish, DoorProof.Session),
         new("POST", PushPaths.Key, DoorProof.Session),

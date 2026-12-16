@@ -231,6 +231,7 @@ speak.label = Speak
 speak.no_voice = No voice for this language on this device
 passkey.sign_in = Sign in with a passkey
 passkey.add = Add a passkey
+passkey.create = Create with a passkey
 passkey.or_password = or with a password
 passkey.name = Name of the passkey
 passkey.default_name = Passkey
