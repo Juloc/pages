@@ -272,6 +272,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <c>/f/&lt;token&gt;</c>, the pages <c>/files...</c>, the two settings and the worker that purges are not there at all; the services and the tables are in every app. <see cref="FilesOptions.Share"/> switches the link and its public door off for an app that wants files only inside.
     /// </summary>
     public FilesOptions? Files { get; init; }
+
+    /// <summary>
+    /// What the app tells a hosting platform (decision 782, CONTRACT-05): its numbers (<see cref="PlatformOptions.State"/>), its buttons (<see cref="PlatformOptions.Actions"/>) and the settings the platform may change (<see cref="PlatformOptions.Configure"/>). Every app answers <c>GET /api</c> and, with the platform's key in
+    /// <c>MAT_API_KEY</c>, <c>/api/state</c>, <c>/api/connections</c> and <c>/api/actions/{id}</c> from what it already declares; this adds the rest. Null (the default): empty lists. <c>/api/configure</c> is there only while <see cref="PlatformOptions.Configure"/> has entries.
+    /// </summary>
+    public PlatformOptions? Platform { get; init; }
 }
 
 /// <summary>What an app that uses the file part says about it (<see cref="BaseAppOptions.Files"/>).</summary>
@@ -304,7 +310,7 @@ public sealed record ApiDoor(string Prefix, Func<HttpContext, ValueTask<bool>> C
     /// <summary>The first segment under /api that the base itself serves; a door cannot sit on any of them.</summary>
     public static readonly IReadOnlySet<string> ReservedFirstSegments = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "auth", "setup", "invite", "account", "health", "about", "people", "settings", "instance-settings", "hub-settings", "hub-connection", "connect",
+        "auth", "setup", "invite", "account", "health", "about", "people", "settings", "instance-settings", "hub-settings", "hub-connection", "connect", "state", "connections", "configure", "actions",
     };
 
     /// <summary>

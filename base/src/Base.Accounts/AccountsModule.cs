@@ -54,6 +54,7 @@ public static class AccountsModule
         services.AddSingleton(new RegistrationPolicy(registration));
         services.AddSingleton<RegistrationService>();
         services.AddSingleton<HubAccounts>();
+        services.AddSingleton<OidcAccounts>();            // the person of an outside OpenID Connect provider, by (issuer, sub) only (AUTH-19)
         services.TryAddSingleton(ConnectOptions.Off);       // an app that offers connect (BaseAppOptions.Connect) registers its options before this call (CONTRACT-03)
         services.AddSingleton<ConnectStore>();
         services.AddSingleton<ConnectedApps>();

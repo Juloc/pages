@@ -23,7 +23,7 @@ internal sealed class AuthenticatorPage(BeginAuthenticator begin, FinishAuthenti
 
     public override ValueTask Load(PageContext c)
     {
-        if (c.Caller!.ViaHub) c.Redirect("/account");
+        if (c.Caller!.ViaHub || c.Caller.ViaOidc) c.Redirect("/account");
         _remove = options.PasswordOnly && c.Query("remove") == "1";
         return ValueTask.CompletedTask;
     }

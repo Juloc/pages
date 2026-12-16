@@ -24,7 +24,7 @@ public sealed class ReadAccount : Service<int, AccountView>
         var devices = batch.Add(SessionStore.ListSql, r => SessionStore.ReadItem(r, current), c.UserId);
         var history = batch.Add(AuditStore.ListForUserSql, AuditStore.Read, c.UserId, Math.Clamp(c.In, 1, 200));
         var passkeys = batch.Add(PasskeyStore.ListSql, PasskeyStore.ReadRow, c.UserId);
-        var local = batch.Add("select hub_sub is null, no_totp from users where id = $1", static r => (Local: r.GetBoolean(0), NoTotp: r.GetBoolean(1)), c.UserId);
+        var local = batch.Add("select not outside, no_totp from users where id = $1", static r => (Local: r.GetBoolean(0), NoTotp: r.GetBoolean(1)), c.UserId);
         var push = batch.Add(PushStore.ListSql, PushStore.ReadDevice, c.UserId);
         var remembered = batch.Add(RememberedDeviceStore.ListSql, RememberedDeviceStore.ReadRow, c.UserId);
         await batch.RunAsync(c.Ct);

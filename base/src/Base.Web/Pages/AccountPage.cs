@@ -22,7 +22,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
     private IReadOnlyList<RememberedDevice> _remembered = [];
     private FileUse? _files;
     private string _name = "", _role = "";
-    private bool _viaHub, _local, _noAuthenticator;
+    private bool _viaHub, _viaOidc, _local, _noAuthenticator;
 
     private static readonly Column<AuditEntry>[] HistoryColumns =
     [
@@ -42,6 +42,7 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
         _name = c.Caller!.Name;
         _role = c.Caller.Role;
         _viaHub = c.Caller.ViaHub;
+        _viaOidc = c.Caller.ViaOidc;
         var account = await c.Run(read, 15);
         if (!account.Ok) { c.Fail(account.Error!); return; }
         _recoveryLeft = account.Value.RecoveryLeft;
@@ -64,8 +65,8 @@ internal sealed class AccountPage(ReadAccount read, Base.Web.Files.ReadFileUse r
     {
         page.Title("account.title").Layout("narrow stack");
         var rows = new List<IComponent> { new ListRow(new Initial(_name), new Text(_name), new RoleName(roles, _role)) };
-        if (_viaHub)
-            rows.Add(new El(Tag.Li, new El(Tag.Div, new Notice("", new T("account.via_hub"))).Class("row")));
+        if (_viaHub || _viaOidc)
+            rows.Add(new El(Tag.Li, new El(Tag.Div, new Notice("", new T(_viaOidc ? "account.via_oidc" : "account.via_hub"))).Class("row")));
         else
         {
             rows.Add(new ListRow(new Lead(Ic.Lock), new T("account.password"), new T("account.password_sub"), new LinkButton("/account/password", "common.change", ButtonKind.Outline)));

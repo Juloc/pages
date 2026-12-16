@@ -16,6 +16,7 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
     private static readonly SemaphoreSlim OneChangeAtATime = new(1, 1);
 
     private static readonly Error LastAdmin = Error.Conflict("people.last_admin", "The last administrator cannot lose the role, be blocked or be deleted.");
+    private static readonly Error OutsideDelete = Error.Conflict("people.outside_delete", "A person of the outside sign-in cannot be deleted here, the provider owns them: block them instead.");
     private static readonly Error Self = Error.Conflict("people.self", "You cannot do this to yourself.");
     private static readonly Error NoPerson = Error.NotFound("people.unknown", "No such person.");
     private static readonly Error ByHub = Error.Conflict("people.managed_by_hub", "The role of this person comes from the central sign-in.");
@@ -64,7 +65,7 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
         var result = await ChangeAsync(id, async person =>
         {
             if (!roles.Knows(role)) return Field("role", "people.role", "This role does not exist.");
-            if (person.HubSub is not null) return ByHub;
+            if (person.Outside) return ByHub;
             if (!await users.TrySetRoleAsync(person.Id, role!, ct)) return LastAdmin;
             // what the role allows changes now: the person signs in again with the new role (the guard reads it from the database, so also open sessions see it at once)
             await AuditAsync(person.Name, "person.role", ip, $"by {actor.UserName}, {person.Role} to {role}");
@@ -106,7 +107,8 @@ public sealed class PeopleService(UserStore users, SessionStore sessions, Rememb
     public async Task<Result> DeleteAsync(Caller admin, Guid id, string ip, CancellationToken ct = default)
     {
         if (id == admin.UserId) return Self;
-        if (await users.FindByIdAsync(id, ct) is null) return NoPerson;
+        if (await users.FindByIdAsync(id, ct) is not { } target) return NoPerson;
+        if (target.OidcSub is not null) return OutsideDelete;          // the provider owns this person: a deleted one would come back at the next sign-in, so only Block (which can be undone) is offered (AUTH-19)
         var vetoed = await PersonDeleteHooks.VetoAsync(deleting, id, admin, log, ct);
         if (!vetoed.Ok) return vetoed;
         return await ChangeAsync(id, async person =>
