@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>The text of one file of a site for the editor: only a text file up to <see cref="MaxBytes"/> (anything else is "not editable"). The file is read as UTF-8; the editor never shows it as a page.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class ReadSiteText(SiteStore store, SiteFileStore files) : Service<SitePath, SiteText>
 {
     public const long MaxBytes = 2L * 1024 * 1024;

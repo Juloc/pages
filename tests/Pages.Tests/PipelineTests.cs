@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -39,12 +40,16 @@ public sealed partial class PipelineTests : IAsyncLifetime
         await using var scope = _kit.App.Services.CreateAsyncScope();
         var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
         rs.SetClient(new ClientInfo("192.0.2.7", "test agent", Host: host));
-        if (signedIn) rs.UseCaller(new Caller(person ?? _admin, role, "tester", Caller.DefaultLanguage, Caller.DefaultTheme, null, Guid.NewGuid(), "", false, confirmed ? DateTimeOffset.UtcNow : null));
+        if (signedIn) rs.UseCaller(new Caller(person ?? _admin, role, "tester", Caller.DefaultLanguage, Caller.DefaultTheme, null, await SessionOf(person ?? _admin), "", false, confirmed ? DateTimeOffset.UtcNow : null));
         // a step-up service runs only when the button of its form pressed it (decision 762); the scope's internal switch stands in for that press
         if (confirmed && service.Info.StepUp is { } purpose)
             typeof(RequestScope).GetMethod("ConfirmByButton", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(rs, [purpose]);
         return await rs.Run(service, input, CancellationToken.None);
     }
+
+    /// <summary>The id of the person's real session: a write service checks inside its transaction that the session still holds (AUTH-12).</summary>
+    private async Task<Guid> SessionOf(Guid person) =>
+        await Svc<Npgsql.NpgsqlDataSource>().ScalarAsync<Guid?>("select id from sessions where user_id = $1 limit 1", CancellationToken.None, person) ?? Guid.NewGuid();
 
     private static T Ok<T>(Result<T> r) { Assert.True(r.Ok, r.Error?.Code); return r.Value; }
     private static void Refused<T>(Result<T> r, string code) { Assert.False(r.Ok); Assert.Equal(code, r.Error!.Code); }

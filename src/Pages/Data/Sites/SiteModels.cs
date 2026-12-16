@@ -5,7 +5,7 @@ namespace Pages.Sites;
 /// <summary>What the services of the sites take and give (the shapes of the old JSON API, as they were).</summary>
 public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 /// <summary>The list of sites: the cursor of the previous page (null for the first) and how many rows.</summary>
-public sealed record SitesQuery(string? After, int Limit);
+public sealed record SitesQuery(string? After = null, int Limit = 30);
 public sealed record SiteRequest(string? Name, string? Language = null);
 public sealed record SiteUpdate(Guid Id, string? Name, bool? External, bool? FallbackIndex = null);
 public sealed record PreviewLink(string Url);
@@ -42,3 +42,10 @@ public sealed record UploadItem(string Path, Func<Stream> Open, long Length, boo
 public sealed record SiteUpload(Guid Id, IReadOnlyList<UploadItem> Items);
 /// <summary>What an upload did: how many files were written and how many of them replaced a file; when it stopped early, the path it stopped at and why.</summary>
 public sealed record UploadOutcome(int Done, int Replaced, string? StoppedAt, Error? Stopped);
+
+/// <summary>One file of a replace (the tool <c>replace_site_files</c>): the path and exactly one of <c>Text</c> (UTF-8 content) or <c>Base64</c> (binary content).</summary>
+public sealed record ReplaceFile(string Path, string? Text = null, string? Base64 = null);
+/// <summary>All files of one site replaced at once: the site and the complete new set of files.</summary>
+public sealed record ReplaceFiles(Guid Id, IReadOnlyList<ReplaceFile> Files);
+/// <summary>What a replace did: files written, old files removed, bytes of the new set.</summary>
+public sealed record ReplaceOutcome(int Written, int Removed, long Bytes);

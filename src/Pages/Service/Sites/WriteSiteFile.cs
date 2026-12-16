@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>Writes one file of a site from a stream, within the limits (50 MB a file, 200 MB and 2000 files a site). The path is untrusted: <see cref="SitePaths.Normalize"/> refuses <c>..</c>, a leading <c>/</c>, dot-files and the rest.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class WriteSiteFile(SiteStore store, SiteFileStore files) : Service<SiteFileWrite, SiteFile>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);

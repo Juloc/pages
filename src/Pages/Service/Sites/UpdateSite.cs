@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>Changes the name and/or the switches (external, fallback index) of a site; a rename moves its route at the proxy (see <see cref="SiteStore.UpdateAsync"/>).</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class UpdateSite(SiteStore store, PagesSettingsStore settings, AuditStore audit) : Service<SiteUpdate, Site>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);

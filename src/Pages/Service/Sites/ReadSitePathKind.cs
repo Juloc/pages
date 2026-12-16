@@ -11,7 +11,7 @@ public enum PathKind { None, File, Folder }
 /// Tells whether a path of the person's own site is a file, a folder or nothing, in one query (the exact path, else any path below it). A path that is empty or no path of a site is nothing;
 /// a site that is not the person's own is not found (DATA-03). The dialogs of the file actions ask it before they show their question (review U-15).
 /// </summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class ReadSitePathKind : Service<SitePath, PathKind>
 {
     public override ServiceInfo Info => new(Op.Read, PagesHost.Perm.SitesRead);

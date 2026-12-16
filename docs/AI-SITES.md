@@ -85,7 +85,7 @@ Mapped from the gateway's codes: `ai_disabled`, `provider_unverified`, `provider
 
 ## The JulOS assistant (1.3, after the assistant exists in JulOS)
 
-pages declares an own door of the base (`BaseAppOptions.Doors`, SEC-07) at `/api/agent/v1` with a key per client (stored as SHA-256, shown once, created in pages' settings). Tools: `sites_list`, `site_create`, `site_files` (read), `ai_request` (an instruction for a site, returns a proposal id), `proposal_status` (with the summary and a preview link for the owner). **No tool applies, publishes, deletes or changes settings**: those stay the owner's buttons in pages. The JulOS assistant gets a tool "Seite bauen" that calls these. Details are planned when the assistant is built.
+**Update 2026-12-16:** the door is now the base's own tool door (`POST /api/mcp/v1`, access tokens of the base, nothing built twice); it offers the tools `read_sites`, `read_site_files` and `replace_site_files` (replace all files of one existing site; the owner frees that write once on `/settings/ai-tools`), and the own door described here is not built. Original plan: pages declares an own door of the base (`BaseAppOptions.Doors`, SEC-07) at `/api/agent/v1` with a key per client (stored as SHA-256, shown once, created in pages' settings). Tools: `sites_list`, `site_create`, `site_files` (read), `ai_request` (an instruction for a site, returns a proposal id), `proposal_status` (with the summary and a preview link for the owner). **No tool applies, publishes, deletes or changes settings**: those stay the owner's buttons in pages. The JulOS assistant gets a tool "Seite bauen" that calls these. Details are planned when the assistant is built.
 
 ## Security, said once
 

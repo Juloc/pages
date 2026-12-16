@@ -41,6 +41,8 @@ public static class PagesHost
             new("/", "nav.sites", "globe", Perm.SitesRead),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
+        // the tool door (POST /api/mcp/v1, base access tokens): a replace of all files of a site comes in one request, so the body may be 4 MiB, the most the base allows (docs/DECISIONS.md)
+        Tools = new ToolDoorOptions(MaxBodyBytes: 4 * 1024 * 1024),
         Embeddable = true,                                // the connected hub may frame the app (the base writes the frame-ancestors itself)
         Roles = [new AppRole(Roles.Admin, new Localized("Administrator", "Administration"))],
         Settings = [SettingRule.TextList(SiteSettingKeys.RefusedNames, SettingScope.Instance, maxItems: 100, maxLength: 40), .. SitesSettings.Rules],

@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>A link to see a draft: a token used once, on the preview host. Without a preview host there is no preview. It writes a row (the token), so the proof of a step-up is not asked: it only opens a draft of the person's own site.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class CreatePreviewLink(SiteStore store, PagesSettingsStore settings, IPreviewStore previews) : Service<PreviewAsk, PreviewLink>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);

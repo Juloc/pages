@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.1)
 
+- New: update a site from a script with a key. A script or an AI replaces all files of one of your sites (a status page, say) with an access token (Settings > Access tokens); you free the write once under Settings > AI tools. The site stays as it is (name, address, published or draft).
 - Changed: JulOS's store can link a running Pages again (an install link from the same hub keeps people and roles; a first link keeps the local accounts; a person of JulOS gets their plain name back once it is free; base 2.0.1-dev.43).
 
 ## 1.0.0 (2026-12-15)

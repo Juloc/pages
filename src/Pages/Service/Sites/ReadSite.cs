@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>One site of the person, or not found.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class ReadSite : Service<Guid, Site>
 {
     public override ServiceInfo Info => new(Op.Read, PagesHost.Perm.SitesRead);

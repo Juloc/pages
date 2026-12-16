@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>"Check now": one more look at the proxy, whatever the schedule says. Changes nothing in the database.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class CheckRoute(SiteStore store, RouteSignal signal) : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);

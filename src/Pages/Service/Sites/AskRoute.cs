@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>"Ask again": the owner's button after a refusal (the job never does it by itself), or the first ask of a site published while the client was off.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class AskRoute(SiteStore store, RouteStore routes, ProxySettingsStore proxy, RouteSignal signal, AuditStore audit, RouteViews views) : Service<Guid, RouteInfo>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);

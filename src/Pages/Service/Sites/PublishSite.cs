@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>Publishes a site: it is served at once, and (with the proxy client on) its route is asked for. Without a domain a site has no address, so it is refused (<c>domain_none</c>).</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class PublishSite(SiteStore store, PagesSettingsStore settings, AuditStore audit) : Service<Guid, Site>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);
@@ -23,7 +23,7 @@ public sealed class PublishSite(SiteStore store, PagesSettingsStore settings, Au
 }
 
 /// <summary>Takes a site back to a draft: at once, it answers 404 again.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class UnpublishSite(SiteStore store, AuditStore audit) : Service<Guid, Site>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);

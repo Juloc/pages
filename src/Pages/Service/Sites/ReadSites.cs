@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>The sites of the person, one bounded page by cursor (LIST-01), by name, with whether the proxy app is set up (the list tells "route missing" only then). The cursor is the name of the last row; the statement names the owner (DATA-03).</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[Tool(Main = true)]
 public sealed class ReadSites(ProxySettingsStore proxy) : Service<SitesQuery, SitesView>
 {
     public const int PageSize = 30;

@@ -10,7 +10,7 @@ namespace Pages.Sites;
 /// Opens one file of a site for a download. Whoever shows it must send it as a download, never as a page (<c>Content-Disposition: attachment</c>, <c>nosniff</c>, a neutral type):
 /// a file of a site must not run on the origin of the app.
 /// </summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class ReadSiteFile(SiteStore store, SiteFileStore files) : Service<SitePath, SiteFileOpen>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesRead);

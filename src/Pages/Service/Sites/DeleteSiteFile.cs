@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>Deletes one file or folder of a site.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class DeleteSiteFile(SiteStore store, SiteFileStore files) : Service<SitePath, None>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous };

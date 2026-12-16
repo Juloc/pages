@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>Makes a site and its folder with the start template. The name is checked against the refused names (setting) and the label of the preview host.</summary>
-[NoTool("a page's own service; the tool door for sites is not built")]
+[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
 public sealed class CreateSite(SiteStore store, PagesSettingsStore settings) : Service<SiteRequest, Site>
     // the name is checked in Run (the refused names come from the settings: a read)
 {

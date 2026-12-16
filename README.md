@@ -7,6 +7,7 @@ Pages keeps small static websites: give a site a name, put its files in, look at
 ## What it does
 
 - **A site in minutes.** Give it a name, upload files or a whole folder, and edit small text files right in the browser. The size and the file limits are always in view.
+- **Update from a script.** Replace all files of a site from a script on a server with a key, no browser needed (you free it once in Settings).
 - **Drafts stay private.** A draft is seen by you alone, through a preview link that works once and for a short time.
 - **Publishing makes the address.** With the family's proxy app connected, publishing asks it for the address and the certificate, and taking a site back removes them. You see the state of the address while it is made.
 - **Safe by default.** Every site has its own address and strict security headers, no directory listings and no hidden files. A site can never reach the app itself or another site.

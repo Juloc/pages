@@ -1,0 +1,8 @@
+read_sites = Lists the person's small static websites (name, state draft or published, size, number of files, route state), by name, one page at a time. Use it to find the id of a site.
+read_sites.after = The "next" value of the previous page. Leave it out for the first page.
+read_sites.limit = How many sites to return, 1 to 200. Default 30.
+read_site_files = Lists the files of one of the person's sites (path, size in bytes, content type). Use it to see what a site holds before replacing it.
+read_site_files.id = The id of the site, from read_sites.
+replace_site_files = Replaces ALL files of one existing site with exactly the files given: new and changed files are written, old files that are not in the list are deleted. The site keeps its name, its route and its state (a published site stays published). Everything is checked before anything is written. This changes data and the person must have freed the tool.
+replace_site_files.id = The id of the site, from read_sites.
+replace_site_files.files = The complete new set of files, at most 2000. Each item has a "path" and exactly one of "text" (UTF-8 text content) or "base64" (binary content). Paths are relative with "/" between folders, for example "index.html" or "img/logo.svg". A name that starts with a dot is refused.
