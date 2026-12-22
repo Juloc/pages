@@ -34,26 +34,31 @@ public sealed class SiteStatePage(ReadSiteRow readSite, ReadSiteVersions readSta
         (_site, _change, _newest) = (site.Value, change.Value, states.Value[0].Id == state);
     }
 
+    /// <summary>Base's item parts, as on the tabs of the site: they give the page the same width and the spaces between the head, the files and the button.</summary>
     public override void Define(PageBody page)
     {
         var root = "/sites/" + _site.Id.ToString("D");
         page.TitleOf(_site.Name).Back(root + "/states").Layout("narrow stack");
-        var parts = new List<IComponent>
-        {
-            new El(Tag.P, new Moment(_change.At)),
-            new El(Tag.P, new StateWords.Summary(_change.Via, _change.Added.Count, _change.Changed.Count, _change.Removed.Count)).Class("muted"),
-        };
         var groups = new List<IComponent>();
         Group(groups, "states.files_added", _change.Added);
         Group(groups, "states.files_changed", _change.Changed);
         Group(groups, "states.files_removed", _change.Removed);
-        parts.Add(new RowList(groups) { Variant = ListVariant.Group });
+        var parts = new List<IComponent> { new RowList(groups) { Variant = ListVariant.Group } };
         var more = new[] { _change.Added, _change.Changed, _change.Removed }.Sum(g => Math.Max(0, g.Count - Shown));
         if (more > 0) parts.Add(new Muted(new Counted("states.more", more)));
-        if (_newest) parts.Add(new El(Tag.P, new Badge(_site.State == "published" ? "states.now_online" : "states.now", _site.State == "published" ? "ok" : "info")));
-        else if (_canWrite)
-            parts.Add(new El(Tag.Div, new PostButton(root + "/states", "states.restore") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Refresh, Fields = [("state", _change.Id.ToString("D"))] }).Class("cluster"));
-        page.Add(new Card("states.change_title", [.. parts]));
+        page.Add(new ItemBody(new ItemSpec
+        {
+            BackHref = root + "/states",
+            Head = new ItemHead
+            {
+                Lead = new Lead(Ic.Clock),
+                Name = new Moment(_change.At),
+                Sub = new StateWords.Summary(_change.Via, _change.Added.Count, _change.Changed.Count, _change.Removed.Count),
+                End = _newest ? new Badge(_site.State == "published" ? "states.now_online" : "states.now", _site.State == "published" ? "ok" : "info") : null,
+            },
+            Sections = [ItemSection.Plain(new T("states.change_title"), new Card(null, [.. parts]))],
+            Actions = !_newest && _canWrite ? [ItemAction.Post(root + "/states", "states.restore", Ic.Refresh, ButtonKind.Primary, ("state", _change.Id.ToString("D")))] : [],
+        }));
     }
 
     private static void Group(List<IComponent> groups, string titleKey, IReadOnlyList<string> paths)
