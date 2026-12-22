@@ -9,11 +9,17 @@ public sealed record SitesQuery(string? After = null, int Limit = 30);
 /// <summary>A site with its address (the tool <c>read_site</c>).</summary>
 public sealed record SiteDetail(Site Site, RouteInfo Route);
 public sealed record SiteRequest(string? Name, string? Language = null);
-public sealed record SiteUpdate(Guid Id, string? Name, bool? External, bool? FallbackIndex = null);
+public sealed record SiteUpdate(Guid Id, bool? External, bool? FallbackIndex = null);
+public sealed record RenameRequest(Guid Id, string Name);
+/// <summary>What a rename did: the name now and the one before (renaming back to it undoes it), the state and the state of the route.</summary>
+public sealed record RenamedSite(Guid Id, string Name, string PreviousName, string State, string RouteState);
+/// <summary>The switch "may load from other servers" of one site.</summary>
+public sealed record ExternalSwitch(Guid Id, bool External);
 public sealed record PreviewLink(string Url);
-public sealed record PreviewAsk(Guid Id, string Scheme);
 public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
 /// <summary>What the tool <c>read_settings</c> answers: the settings of the sites and whether the proxy app is set up and on (never its key).</summary>
+/// <summary>The settings before and after a change of them.</summary>
+public sealed record SettingsChange(PagesSettings Previous, PagesSettings Current);
 public sealed record SettingsView(string Domain, string PreviewHost, string SitesTarget, bool CaddyConnected);
 public sealed record MoveRequest(Guid Id, string? From, string? To);
 public sealed record SitePath(Guid Id, string? Path);

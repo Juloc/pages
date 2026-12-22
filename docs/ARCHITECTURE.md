@@ -67,6 +67,9 @@ Everything the person can do with their sites is a tool of the base's door (`POS
 - **Reads:** `read_sites`, `read_site` (the site with its route), `read_site_files`, `read_site_text` (a text file of at most 200 KB, transient; the door cuts an answer over 32 000 characters and removes what looks like a secret), `read_site_versions`, `read_site_change`, `read_settings` (never the proxy key, only whether Caddy is connected).
 - **Files (routine, `Undo = undo_site_change`, the answer's `id` is the state it saved):** `write_site_file` (one text file), `write_site_files` (several, text or base64; the others stay; checked whole before the first byte), `replace_site_files`, `move_site_file`, `undo_site_change`, `restore_site_version`. A freed tool runs unattended.
 - **`delete_site_file` is dangerous** (always asks). The base allows no undo mark on a dangerous tool, so it has none; the state before is kept and `undo_site_change` or `restore_site_version` brings the files back.
+- **Sites:** routine `create_site`, `rename_site` (the answer holds the name before), `unpublish_site`, `ask_route_again`, `create_preview_link`, `test_proxy`; dangerous `publish_site` (goes on the net), `set_site_external` (loosens the content policy), `update_pages_settings` (other addresses; a value left out stays, the answer holds the values before). The proxy's key and address stay with the person (`ChangeProxyKey`, `UpdateProxySettings` are no tools).
+- **Main tools** (what `tools/list` shows by default): `read_sites`, `read_site`, `read_site_files`, `create_site`, `write_site_file`, `replace_site_files`, `publish_site`, `undo_site_change`.
+- **Not a tool:** the fallback-index switch of a site, uploads and downloads of the page.
 
 ## Upload and path safety
 

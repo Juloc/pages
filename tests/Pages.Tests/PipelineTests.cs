@@ -85,14 +85,14 @@ public sealed partial class PipelineTests : IAsyncLifetime
         await Publish(id);
         Assert.False(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/x/y", "spa.example.com", 8081)).StatusCode);
-        Assert.True(Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, null, true))).FallbackIndex);
+        Assert.True(Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, true))).FallbackIndex);
         Assert.True(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
         var served = await Http("/x/y", "spa.example.com", 8081);
         Assert.Equal(HttpStatusCode.OK, served.StatusCode);
         Assert.Equal("<h1>start</h1>", await Text(served));
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/.hidden", "spa.example.com", 8081)).StatusCode);
         // another field in an update leaves the switch alone
-        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, true)));
+        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, true)));
         Assert.True(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
     }
 
@@ -101,8 +101,8 @@ public sealed partial class PipelineTests : IAsyncLifetime
     {
         await Settings();
         var id = await MakeSite("old-name", "<h1>x</h1>");
-        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, "new-name", null)));
-        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, null, true)));
+        Ok(await Run(Svc<RenameSite>(), new RenameRequest(id, "new-name")));
+        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, true)));
         await using var db = await Db();
         await using var cmd = db.CreateCommand("select event, detail from account_audit where event in ('site.rename', 'site.update') order by id");
         await using var r = await cmd.ExecuteReaderAsync();
@@ -154,7 +154,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
 
         // the preview: no cookie, no draft; the link once; then the draft at the root, only on the preview host
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/", "preview.example.com", 8081)).StatusCode);
-        var link = Ok(await Run(Svc<CreatePreviewLink>(), new PreviewAsk(secret, "http")));
+        var link = Ok(await Run(Svc<CreatePreviewLink>(), secret));
         var url = new Uri(link.Url);
         Assert.Equal("preview.example.com", url.Host);
         var redeem = await Http(url.AbsolutePath, url.Host, 8081);

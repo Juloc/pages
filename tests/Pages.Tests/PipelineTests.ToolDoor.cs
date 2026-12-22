@@ -12,7 +12,7 @@ using Pages.Sites;
 namespace Pages.Tests;
 
 /// <summary>
-/// The sites through the tool door of the base (<c>POST /api/mcp/v1</c>, an access token as the bearer): the three tools of the sites, the key, the gate of a write (freed once by the person), and what <c>replace_site_files</c> checks before it writes.
+/// The sites through the tool door of the base (<c>POST /api/mcp/v1</c>, an access token as the bearer): the tools of the sites, the key, the gate of a write (freed once by the person), and what <c>replace_site_files</c> checks before it writes.
 /// </summary>
 public sealed partial class PipelineTests
 {
@@ -72,15 +72,12 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
-    public async Task The_three_site_tools_are_listed_and_the_others_are_not()
+    public async Task A_list_shows_the_eight_main_tools_and_no_more()
     {
         var token = await TokenOf(_admin);
         var (_, body) = await Door(token, new { jsonrpc = "2.0", id = 1, method = "tools/list" });
-        var names = body.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
-        Assert.Contains("read_sites", names);
-        Assert.Contains("read_site_files", names);
-        Assert.Contains(Replace, names);
-        Assert.DoesNotContain(names, n => n!.Contains("delete") || n.Contains("publish") || n.Contains("settings") || n.Contains("route") || n.Contains("preview"));
+        var names = body.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(["create_site", "publish_site", "read_site", "read_site_files", "read_sites", Replace, "undo_site_change", "write_site_file"], names);
     }
 
     [Fact]

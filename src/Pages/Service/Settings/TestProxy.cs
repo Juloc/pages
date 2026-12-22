@@ -8,7 +8,7 @@ using Pages.Sites;
 namespace Pages.Settings;
 
 /// <summary>"Test connection": the public part of the grant, with the saved address and key. A wrong key is a conflict with its own code, never a lost session.</summary>
-[NoTool("a page's own service; settings are the owner's")]
+[Tool]
 public sealed class TestProxy(IProxyClient client, ProxySettingsStore settings, ProxyStatus status, RouteSignal signal) : Service<None, ProxyTestDto>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SettingsWrite);

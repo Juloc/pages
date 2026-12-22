@@ -37,7 +37,7 @@ public sealed partial class PipelineTests
     [Fact]
     public async Task A_domain_or_preview_host_that_is_or_covers_the_host_of_the_app_is_refused()
     {
-        async Task<Base.Core.Result<None>> Save(string domain, string preview, string? host) =>
+        async Task<Base.Core.Result<SettingsChange>> Save(string domain, string preview, string? host) =>
             await Run(Svc<UpdatePagesSettings>(), new PagesSettings(domain, preview, ""), host: host);
 
         var same = await Save("app.example.com", "", "app.example.com");

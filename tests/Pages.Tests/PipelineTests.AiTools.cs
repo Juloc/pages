@@ -123,4 +123,50 @@ public sealed partial class PipelineTests
         Assert.Equal(["index.html"], await PathsOf(site));
         Assert.Equal(states, (await States(site)).Count);
     }
+
+    [Fact]
+    public async Task A_site_is_created_renamed_published_previewed_and_taken_back_and_no_answer_holds_the_key()
+    {
+        await SetUpProxy();
+        await Settings("example.com", "preview.example.com");
+        foreach (var tool in new[] { "create_site", "rename_site", "unpublish_site", "ask_route_again", "create_preview_link", "test_proxy" }) await Free(_admin, tool);
+        var token = await TokenOf(_admin);
+        var answers = new List<string>();
+        async Task<JsonElement> Ask(string tool, object arguments)
+        {
+            var r = await Tool(token, tool, arguments);
+            Assert.False(r.IsError, tool + ": " + r.Text);
+            answers.Add(r.Text);
+            return JsonDocument.Parse(r.Text).RootElement.Clone();
+        }
+
+        var site = (await Ask("create_site", new { name = "blog" })).GetProperty("id").GetGuid();
+        var renamed = await Ask("rename_site", new { id = site, name = "journal" });
+        Assert.Equal("blog", renamed.GetProperty("previousName").GetString());
+        await Publish(site);
+        await Pump();
+        await Ask("ask_route_again", new { id = site });
+        var link = await Ask("create_preview_link", new { id = site });
+        Assert.StartsWith("https://preview.example.com/_preview/", link.GetProperty("url").GetString());
+        await Ask("test_proxy", new { });
+        Assert.Equal("draft", (await Ask("unpublish_site", new { id = site })).GetProperty("state").GetString());
+        await Ask("read_site", new { id = site });
+        await Ask("read_settings", new { });
+        Assert.All(answers, a => { Assert.DoesNotContain(FakeProxy.Key, a); Assert.DoesNotContain("cdy_0123456789_", a); Assert.DoesNotContain("s3cret", a); });
+    }
+
+    [Fact]
+    public async Task The_external_switch_and_the_settings_change_only_what_is_named()
+    {
+        var site = await MakeSite("blog", "<p>x</p>");
+        Assert.True(Ok(await Run(Svc<SetSiteExternal>(), new ExternalSwitch(site, true))).External);
+        Assert.False(Ok(await Run(Svc<SetSiteExternal>(), new ExternalSwitch(site, false))).External);
+
+        await Settings("example.com", "preview.example.com", "server.example.com:8091");
+        var changed = Ok(await Run(Svc<UpdatePagesSettings>(), new PagesSettings(null, "look.example.com")));
+        Assert.Equal("preview.example.com", changed.Previous.PreviewHost);
+        Assert.Equal(new PagesSettings("example.com", "look.example.com", "server.example.com:8091"), changed.Current);
+        Assert.Equal(changed.Current, Ok(await Run(Svc<ReadPagesSettings>(), default)));
+        Assert.Equal("", Ok(await Run(Svc<UpdatePagesSettings>(), new PagesSettings(null, null, ""))).Current.SitesTarget);
+    }
 }
