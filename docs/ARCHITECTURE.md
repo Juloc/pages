@@ -65,6 +65,8 @@ Every change of a site's files saves a **state**: the whole list `path -> SHA-25
 Everything the person can do with their sites is a tool of the base's door (`POST /api/mcp/v1`, TOOL-01 to TOOL-06); a tool is the service a page uses, or a service of its own where the page's one does not fit. A tool acts as one person, and every statement names that person (another's site is `not_found`).
 
 - **Reads:** `read_sites`, `read_site` (the site with its route), `read_site_files`, `read_site_text` (a text file of at most 200 KB, transient; the door cuts an answer over 32 000 characters and removes what looks like a secret), `read_site_versions`, `read_site_change`, `read_settings` (never the proxy key, only whether Caddy is connected).
+- **Files (routine, `Undo = undo_site_change`, the answer's `id` is the state it saved):** `write_site_file` (one text file), `write_site_files` (several, text or base64; the others stay; checked whole before the first byte), `replace_site_files`, `move_site_file`, `undo_site_change`, `restore_site_version`. A freed tool runs unattended.
+- **`delete_site_file` is dangerous** (always asks). The base allows no undo mark on a dangerous tool, so it has none; the state before is kept and `undo_site_change` or `restore_site_version` brings the files back.
 
 ## Upload and path safety
 

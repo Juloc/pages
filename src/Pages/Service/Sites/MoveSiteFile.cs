@@ -6,21 +6,19 @@ using Pages.Serving;
 
 namespace Pages.Sites;
 
-/// <summary>Renames or moves a file or folder of a site.</summary>
-[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
-public sealed class MoveSiteFile(SiteStore store, SiteFileStore files) : Service<MoveRequest, None>
+/// <summary>Renames or moves a file or folder of a site; nothing is overwritten. One change, one state (the answer's <c>id</c>, which <c>undo_site_change</c> takes back), so it is routine.</summary>
+[Tool]
+public sealed class MoveSiteFile(SiteStore store, SiteFileStore files) : Service<MoveRequest, FileChange>
 {
-    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange) };
 
     protected override Error? Validate(MoveRequest input) => SitePaths.Normalize(input.From) is null || SitePaths.Normalize(input.To) is null ? ReadSiteFile.PathInvalid : null;
 
-    protected override async ValueTask<Result<None>> Run(Call<MoveRequest> c)
+    protected override async ValueTask<Result<FileChange>> Run(Call<MoveRequest> c)
     {
         var (from, to) = (SitePaths.Normalize(c.In.From)!, SitePaths.Normalize(c.In.To)!);
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        var moved = await files.MoveAsync(c.UserId, c.In.Id, from, to, c.Ct);
-        if (!moved.Ok) return moved.Error!;
-        c.Wrote();
-        return new None();
+        var done = await files.ChangeAsync(c.UserId, c.In.Id, c.Recording ? "move_site_file" : "page", change => change.MoveAsync(from, to), c.Ct);
+        return done.Value.Ok ? new FileChange(done.State) : done.Value.Error!;
     }
 }

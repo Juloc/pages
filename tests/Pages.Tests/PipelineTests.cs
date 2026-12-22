@@ -71,7 +71,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
     private async Task<Guid> MakeSite(string name, string html)
     {
         var site = Ok(await Run(Svc<CreateSite>(), new SiteRequest(name)));
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site.Id, "index.html", new MemoryStream(Encoding.UTF8.GetBytes(html)), null)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(site.Id, "index.html", new MemoryStream(Encoding.UTF8.GetBytes(html)), null)));
         return site.Id;
     }
 
@@ -192,12 +192,12 @@ public sealed partial class PipelineTests : IAsyncLifetime
         var id = await MakeSite("probe", "<p>x</p>");
         // dot-files and ways out are refused before anything is asked of the database: a relative way out, an absolute path, a backslash
         foreach (var bad in new[] { ".env", "a/.git/x", "../x", "/etc/x", "a\\b", "a/../../x" })
-            Refused(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, bad, new MemoryStream([1]), 1)), "path_invalid");
+            Refused(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, bad, new MemoryStream([1]), 1)), "path_invalid");
         Refused(await Run(Svc<ReadSiteFile>(), new SitePath(id, "../x")), "path_invalid");
         Refused(await Run(Svc<DeleteSiteFile>(), new SitePath(id, "/etc/x")), "path_invalid");
         Refused(await Run(Svc<MoveSiteFile>(), new MoveRequest(id, "index.html", "../x")), "path_invalid");
         // a file of 51 MB is refused by its declared size, before it is read
-        var big = await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "big.bin", new MemoryStream(new byte[51 * 1024 * 1024]), 51L * 1024 * 1024));
+        var big = await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, "big.bin", new MemoryStream(new byte[51 * 1024 * 1024]), 51L * 1024 * 1024));
         Refused(big, "file_too_large");
         Assert.DoesNotContain(Ok(await Run(Svc<ReadSiteFiles>(), id)), f => f.Path == "big.bin");
         // everything needs a session and the permission of its kind

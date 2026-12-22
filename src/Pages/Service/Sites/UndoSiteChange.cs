@@ -11,7 +11,7 @@ namespace Pages.Sites;
 /// <c>site.changed_since</c> and nothing is touched (a second undo of the same state is refused that way, it never flips the site back and forth). The undo is a change like any other: it saves a new state, whose id is the answer, so it can be undone too.
 /// Routine: nothing is lost, the files it replaces are kept in that new state.
 /// </summary>
-[Tool]
+[Tool(Main = true)]
 public sealed class UndoSiteChange(SiteVersionStore versions, SiteRestorer restorer) : Service<Guid, BackOutcome>
 {
     public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange) };

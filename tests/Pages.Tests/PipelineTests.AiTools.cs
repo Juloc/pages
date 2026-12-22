@@ -62,4 +62,65 @@ public sealed partial class PipelineTests
         Ok(await Run(Svc<ReadSiteText>(), new SitePath(site, "fits.txt")));
         Refused(await Run(Svc<ReadSiteText>(), new SitePath(site, "../x")), "path_invalid");
     }
+
+    [Fact]
+    public async Task Writing_several_files_keeps_the_others_is_one_state_and_its_undo_is_byte_identical()
+    {
+        var site = await MakeSite("blog", "<h1>old</h1>");
+        await Put(site, "keep.txt", "keep");
+        await Put(site, "img/dot.bin", [0, 1, 250, 255]);
+        var before = DiskHashes(site);
+        var states = (await States(site)).Count;
+        await Free(_admin, "write_site_files");
+        var token = await TokenOf(_admin);
+
+        var done = await Answered(token, "write_site_files", new { id = site, files = new object[] { new { path = "index.html", text = "<h1>new</h1>" }, new { path = "img/new.bin", base64 = "AQID" } } });
+        Assert.Equal(2, done.GetProperty("written").GetInt32());
+        Assert.Equal(["img/dot.bin", "img/new.bin", "index.html", "keep.txt"], await PathsOf(site));
+        var after = await States(site);
+        Assert.Equal(states + 1, after.Count);
+        Assert.Equal("write_site_files", after[0].Via);
+        var id = done.GetProperty("id").GetGuid();
+        Assert.Equal(after[0].Id, id);
+
+        Ok(await Run(Svc<UndoSiteChange>(), id));
+        Assert.Equal(before, DiskHashes(site));
+        Assert.Equal(before, await IndexHashes(site));
+    }
+
+    [Fact]
+    public async Task Writing_one_file_and_moving_it_each_save_a_state_that_undoes_them()
+    {
+        var site = await MakeSite("blog", "<h1>old</h1>");
+        var before = DiskHashes(site);
+        await Free(_admin, "write_site_file");
+        await Free(_admin, "move_site_file");
+        var token = await TokenOf(_admin);
+
+        var written = await Answered(token, "write_site_file", new { id = site, path = "css/a.css", text = "body{}" });
+        var withFile = DiskHashes(site);
+        var moved = await Answered(token, "move_site_file", new { id = site, from = "css/a.css", to = "css/b.css" });
+        Assert.Equal(["css/b.css", "index.html"], await PathsOf(site));
+        Ok(await Run(Svc<UndoSiteChange>(), moved.GetProperty("id").GetGuid()));
+        Assert.Equal(withFile, DiskHashes(site));
+        Ok(await Run(Svc<UndoSiteChange>(), written.GetProperty("id").GetGuid()));
+        Assert.Equal(before, DiskHashes(site));
+
+        var deleted = Ok(await Run(Svc<DeleteSiteFile>(), new SitePath(site, "index.html")));
+        Ok(await Run(Svc<UndoSiteChange>(), deleted.Id!.Value));
+        Assert.Equal(before, DiskHashes(site));
+    }
+
+    [Fact]
+    public async Task A_write_that_does_not_fit_or_has_a_bad_path_writes_nothing()
+    {
+        var site = await MakeSite("blog", "<h1>old</h1>");
+        var states = (await States(site)).Count;
+        Refused(await Run(Svc<WriteSiteFiles>(), new ReplaceFiles(site, [new ReplaceFile("ok.txt", "x"), new ReplaceFile(".env", "x")])), "path_invalid");
+        Refused(await Run(Svc<WriteSiteFiles>(), new ReplaceFiles(site, [])), "upload.none");
+        var many = Enumerable.Range(0, SiteLimits.MaxFiles).Select(i => new ReplaceFile($"f{i}.txt", "x")).ToList();      // with index.html one too many
+        Refused(await Run(Svc<WriteSiteFiles>(), new ReplaceFiles(site, many)), "too_many_files");
+        Assert.Equal(["index.html"], await PathsOf(site));
+        Assert.Equal(states, (await States(site)).Count);
+    }
 }

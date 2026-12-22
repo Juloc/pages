@@ -5,7 +5,7 @@ namespace Pages.Sites;
 
 /// <summary>"New file" (<c>/sites/{id}/new-file</c>): a path with folders, for example <c>css/site.css</c>. It makes an empty file and leads to the editor when it is a text file, else back to the site.</summary>
 [Page("/sites/{id:guid}/new-file", PagesHost.Perm.SitesWrite, MaxBody = 4096)]
-public sealed class SiteNewFilePage(ReadSiteRow read, WriteSiteFile write) : Page
+public sealed class SiteNewFilePage(ReadSiteRow read, SaveSiteFile write) : Page
 {
     private Guid _id;
 

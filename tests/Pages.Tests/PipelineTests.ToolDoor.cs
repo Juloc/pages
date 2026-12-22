@@ -117,8 +117,8 @@ public sealed partial class PipelineTests
     public async Task A_replace_publishes_nothing_new_keeps_the_state_drops_old_files_and_serves_the_new_ones()
     {
         var site = await MakeSite("blog", "<h1>old</h1>");
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site, "old/page.html", new MemoryStream([1, 2]), 2)));
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site, "gone.txt", new MemoryStream([1]), 1)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(site, "old/page.html", new MemoryStream([1, 2]), 2)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(site, "gone.txt", new MemoryStream([1]), 1)));
         await Publish(site);
         await Free(_admin, Replace);
         var token = await TokenOf(_admin);
@@ -218,7 +218,7 @@ public sealed partial class PipelineTests
         var mine = await MakeSite("mine", "<h1>mine</h1>");
         var (other, _) = await _kit.AddPersonAsync("other", "admin");
         var theirs = Ok(await Run(Svc<CreateSite>(), new SiteRequest("theirs"), person: other)).Id;
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(theirs, "secret.html", new MemoryStream([1, 2, 3]), 3), person: other));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(theirs, "secret.html", new MemoryStream([1, 2, 3]), 3), person: other));
         await Free(_admin, Replace);
         var token = await TokenOf(_admin);
 

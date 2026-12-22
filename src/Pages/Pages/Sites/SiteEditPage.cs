@@ -7,7 +7,7 @@ namespace Pages.Sites;
 /// The page takes a body of 3 MB (the file's 2 MB, the form's own fields, the encoding of the text).
 /// </summary>
 [Page("/sites/{id:guid}/edit", PagesHost.Perm.SitesWrite, MaxBody = 3 * 1024 * 1024)]
-public sealed class SiteEditPage(ReadEditorText read, WriteSiteFile write) : Page
+public sealed class SiteEditPage(ReadEditorText read, SaveSiteFile write) : Page
 {
     private string _path = "";
     private string _text = "";

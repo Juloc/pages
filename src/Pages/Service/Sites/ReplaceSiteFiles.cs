@@ -53,7 +53,7 @@ public sealed class ReplaceSiteFiles(SiteStore store, SiteFileStore files) : Ser
     /// <summary>Checks the whole set and decodes it; nothing is written yet. The first fault is the answer and names the path.</summary>
     internal static Result<(List<(string Path, byte[] Bytes)> Items, long Total)> Prepare(IReadOnlyList<ReplaceFile>? given)
     {
-        if (given is null or { Count: 0 }) return Error.Invalid("upload.none", "No file was given: a replace needs at least one file.");
+        if (given is null or { Count: 0 }) return Error.Invalid("upload.none", "No file was given: at least one file is needed.");
         if (given.Count > SiteLimits.MaxFiles) return new Error(ErrorKind.TooLarge, "too_many_files", $"A site holds at most {SiteLimits.MaxFiles} files.");
         var items = new List<(string Path, byte[] Bytes)>(given.Count);
         var seen = new HashSet<string>(StringComparer.Ordinal);

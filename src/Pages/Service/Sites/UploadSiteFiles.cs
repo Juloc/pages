@@ -10,7 +10,7 @@ namespace Pages.Sites;
 /// Writes the files of an upload one by one, within the limits of <see cref="SiteFileStore"/>: the folder's own name (the first segment the browser puts in front) is dropped, a file whose path has a dot-segment is left out
 /// (a dot-file is never part of a site), and the files that replaced one are counted. The first file that cannot be written stops the upload; what was written before stays, and the outcome says how many and where it stopped and why (review U-6, U-7).
 /// </summary>
-[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
+[NoTool("a browser's upload; a model writes files with write_site_files")]
 public sealed class UploadSiteFiles(SiteStore store, SiteFileStore files) : Service<SiteUpload, UploadOutcome>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);

@@ -18,6 +18,12 @@ public sealed record SettingsView(string Domain, string PreviewHost, string Site
 public sealed record MoveRequest(Guid Id, string? From, string? To);
 public sealed record SitePath(Guid Id, string? Path);
 public sealed record SiteFileWrite(Guid Id, string? Path, Stream Body, long? Length, bool CreateOnly = false);
+/// <summary>One text file to write (the tool <c>write_site_file</c>).</summary>
+public sealed record TextFileWrite(Guid Id, string Path, string Text);
+/// <summary>What a write of files did: files written, their bytes, and the id of the state it saved (null when the files stayed as they were); <c>undo_site_change</c> takes this id.</summary>
+public sealed record FilesWritten(int Written, long Bytes, Guid? Id = null);
+/// <summary>What a move or a delete of files did: the id of the state it saved.</summary>
+public sealed record FileChange(Guid? Id);
 public sealed record SiteText(string Path, string Text);
 public sealed record SiteFileOpen(string FullPath, SiteFile File);
 

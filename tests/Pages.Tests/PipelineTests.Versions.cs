@@ -26,7 +26,7 @@ public sealed partial class PipelineTests
         (await Svc<NpgsqlDataSource>().QueryAsync("select path, sha256 from site_files where site_id = $1", r => (r.GetString(0), Convert.ToHexString(r.GetFieldValue<byte[]>(1))), default, site)).ToDictionary(x => x.Item1, x => x.Item2);
 
     private async Task Put(Guid site, string path, byte[] bytes, Guid? person = null) =>
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site, path, new MemoryStream(bytes), bytes.Length), person: person));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(site, path, new MemoryStream(bytes), bytes.Length), person: person));
 
     private Task Put(Guid site, string path, string text, Guid? person = null) => Put(site, path, Encoding.UTF8.GetBytes(text), person);
 

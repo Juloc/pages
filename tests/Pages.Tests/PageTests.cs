@@ -106,7 +106,7 @@ public sealed partial class PipelineTests
     public async Task The_row_menu_holds_only_the_actions_the_tap_does_not_do()
     {
         var id = await MakeSite("menu", "<p>x</p>");
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
         var html = await Text(await Page($"/sites/{id:D}"));
         static int Count(string text, string part) => text.Split(part).Length - 1;
         // a text file: the tap is the editor (once, no second edit link), the menu offers the download
@@ -123,7 +123,7 @@ public sealed partial class PipelineTests
     public async Task The_page_of_the_file_table_is_kept_through_the_row_links_and_every_file_action_and_a_gone_path_still_shows_the_right_page()
     {
         var id = await MakeSite("pager", "<p>x</p>");
-        for (var i = 0; i < 90; i++) Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, $"f{i:D3}.txt", new MemoryStream([1]), 1)));
+        for (var i = 0; i < 90; i++) Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, $"f{i:D3}.txt", new MemoryStream([1]), 1)));
         // the third page starts after the last row of the second (40 rows a page)
         var html = await Text(await Page($"/sites/{id:D}?after=f079.txt"));
         Assert.Contains("f080.txt", html);
@@ -203,7 +203,7 @@ public sealed partial class PipelineTests
     public async Task The_dialogs_of_a_file_refuse_a_missing_or_unknown_path_and_an_unknown_site()
     {
         var id = await MakeSite("dialogs", "<p>x</p>");
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "css/site.css", new MemoryStream([1]), 1)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, "css/site.css", new MemoryStream([1]), 1)));
         foreach (var dialog in new[] { "delete-file", "move" })
         {
             Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/{dialog}")).StatusCode);
@@ -258,7 +258,7 @@ public sealed partial class PipelineTests
         var open = Ok(await Run(Svc<ReadSiteFile>(), new SitePath(id, "index.html")));
         Assert.Equal("<p>a</p>\n<p>b</p>", await File.ReadAllTextAsync(open.FullPath));
         // a picture is not edited as text
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
         Assert.Equal(HttpStatusCode.BadRequest, (await Page($"/sites/{id:D}/edit?path=logo.png")).StatusCode);
         // rename, move, new file, delete a file
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/move?path=logo.png", ("to", "img/logo.png"))).StatusCode);
