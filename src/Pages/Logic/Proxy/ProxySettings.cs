@@ -27,6 +27,10 @@ public sealed class ProxySettingsStore(SettingsStore store, SecretBox box) : IPr
 {
     public const string UrlKey = "pages.proxy.url", KeyKey = "pages.proxy.key", EnabledKey = "pages.proxy.enabled";
 
+    /// <summary>The same as <see cref="ProxyConfig.Active"/> as an SQL condition, for a statement that must know it without a second read (a key that cannot be decrypted counts as set here).</summary>
+    public const string ActiveSql =
+        $"(select count(*) = 3 from instance_settings where (key in ('{UrlKey}', '{KeyKey}') and value #>> '{{}}' <> '') or (key = '{EnabledKey}' and value #>> '{{}}' = 'true'))";
+
     // the key is bound to this fixed owner id, so it cannot be moved to another row of the table
     private static readonly Guid KeyOwner = new("7a1d9a52-3c0e-4b1f-8e47-5d2c6b9f0e33");
 

@@ -38,6 +38,9 @@ public static class RouteTimes
 {
     public static readonly TimeSpan Idle = TimeSpan.FromMinutes(10);
 
+    /// <summary>How long a certificate may be pending before the site counts as having a problem and its owner is told.</summary>
+    public static readonly TimeSpan CertPatience = TimeSpan.FromHours(1);
+
     /// <summary>The time between two looks while something is asked, pending or being removed, counted from when the waiting began: 5 s for a minute, 30 s for ten minutes,
     /// 2 min for the rest of the hour. Null: the hour is over, active looking stops (the idle look goes on; "Check now" asks once more).</summary>
     public static TimeSpan? PollEvery(TimeSpan waiting) =>

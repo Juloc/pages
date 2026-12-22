@@ -35,6 +35,22 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
     /// <summary>The sites of the person in the bin that can still be restored, the one deleted last first ($2 as above). At most 100: the page draws them all.</summary>
     public const string DeletedSql = "select id, name, deleted_at from sites where user_id = $1 and deleted_at > $2 order by deleted_at desc limit 100";
 
+    /// <summary>
+    /// The widget: the three sites of the person changed last (the newest state of the files, else the site itself), each row also with the number of all of the person's sites that are online and that have a problem, so one statement says all.
+    /// A problem needs the proxy app to be on: a published site without a route (none, refused, being removed) or with a certificate pending since $2 or longer.
+    /// </summary>
+    public const string GlanceSql =
+        "select s.id, s.name, s.state, s.route_state, p.automatic and s.route_state = 'cert_pending' and coalesce(s.route_cert_since <= $2, false), " +
+        "count(*) filter (where s.state = 'published') over (), " +
+        "count(*) filter (where s.state = 'published' and p.automatic and (s.route_state in ('none', 'refused', 'removing') or (s.route_state = 'cert_pending' and s.route_cert_since <= $2))) over (), " +
+        "p.automatic from sites s cross join (select " + ProxySettingsStore.ActiveSql + " as automatic) p " +
+        "left join lateral (select created_at from site_versions where site_id = s.id order by seq desc limit 1) v on true " +
+        "where s.user_id = $1 and s.deleted_at is null order by coalesce(v.created_at, s.updated_at) desc, s.name limit 3";
+
+    /// <summary>A row of <see cref="GlanceSql"/>.</summary>
+    public static (GlanceSite Site, int Online, int Problems, bool Automatic) ReadGlance(NpgsqlDataReader r) =>
+        (new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4)), (int)r.GetInt64(5), (int)r.GetInt64(6), r.GetBoolean(7));
+
     public Task<Site?> FindAsync(Guid userId, Guid id, CancellationToken ct = default) =>
         db.FirstAsync(FindSql, ReadFound, ct, userId, id);
 

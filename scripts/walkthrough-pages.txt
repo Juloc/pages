@@ -1,5 +1,8 @@
 # More pages for the walkthrough (base/tools/walkthrough.sh), one path per line; the places of the menu (the list, the settings), the door and an unknown address are walked by themselves.
 # "{{select ...}}" is replaced by the first value of that query against the throwaway database. The edit page and the download need the file on disk, which the seed does not make: tests/Pages.Tests/PageTests.cs asks them.
+# the widget "Seiten" (SHELL-04), both sizes
+/widgets/sites?size=1x1
+/widgets/sites?size=2x1
 /sites/new
 /sites/{{select id from sites where name = 'blog'}}
 /sites/{{select id from sites where name = 'blog'}}/states

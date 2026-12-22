@@ -54,7 +54,10 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
             r => new TrackedSite(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.Time(4)), ct);
 
     public Task SetAnswerAsync(Guid siteId, string name, ProxyRoute route, DateTimeOffset now, CancellationToken ct) =>
-        Mark(db.ExecAsync("update sites set route_state = $2, route_note = $3, route_since = $4, route_checked_at = $5, route_cert_until = $6 where id = $1 and name = $7 and route_want = 'present'", ct,
+        Mark(db.ExecAsync("update sites set route_state = $2, route_note = $3, route_since = $4, route_checked_at = $5, route_cert_until = $6, " +
+            // the wait for the certificate starts when the route turns into cert_pending and goes on while it stays so
+            "route_cert_since = case when $2 <> 'cert_pending' then null when route_state = 'cert_pending' then coalesce(route_cert_since, $5) else $5 end, " +
+            "route_cert_told = $2 = 'cert_pending' and route_state = 'cert_pending' and route_cert_told where id = $1 and name = $7 and route_want = 'present'", ct,
             siteId, KnownState(route.State), route.Reason, route.Since ?? now, now, route.Certificate is { State: "valid" } c ? c.NotAfter : null, name));
 
     public Task SetRefusedAsync(Guid siteId, string name, string reason, DateTimeOffset now, CancellationToken ct) =>

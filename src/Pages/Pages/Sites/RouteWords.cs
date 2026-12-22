@@ -43,11 +43,13 @@ public static class RouteWords
     };
 
     /// <summary>The one badge of the site list: draft; online; online with the route still coming (asked, certificate pending); online with the route missing (none, refused, removing). Without the proxy app (not automatic) a published site is just online.</summary>
-    public static (string Key, string Kind) ListState(Site s, bool automatic)
+    public static (string Key, string Kind) ListState(Site s, bool automatic) => ListState(s.State, s.RouteState, automatic);
+
+    public static (string Key, string Kind) ListState(string state, string routeState, bool automatic)
     {
-        if (s.State != "published") return ("sites.draft", "accent");
-        if (!automatic || s.RouteState == "active") return ("sites.online", "ok");
-        return s.RouteState is "asked" or "cert_pending" ? ("sites.online_coming", "accent") : ("sites.online_missing", "danger");
+        if (state != "published") return ("sites.draft", "accent");
+        if (!automatic || routeState == "active") return ("sites.online", "ok");
+        return routeState is "asked" or "cert_pending" ? ("sites.online_coming", "accent") : ("sites.online_missing", "danger");
     }
 
     /// <summary>The text key of the state line of the site page, from the same state as the badge of the list (<see cref="ListState"/>): a draft; a site published without a domain (no address to show); the address a published site answers under.</summary>

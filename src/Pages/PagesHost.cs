@@ -4,6 +4,7 @@ using Base.Data;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using Base.Web.Desk;
 using Base.Web.Settings;
 using Pages.Proxy;
 using Pages.Serving;
@@ -44,6 +45,8 @@ public static class PagesHost
         // the tool door (POST /api/mcp/v1, base access tokens): a replace of all files of a site comes in one request, so the body may be 4 MiB, the most the base allows (docs/DECISIONS.md)
         Tools = new ToolDoorOptions(MaxBodyBytes: 4 * 1024 * 1024),
         Embeddable = true,                                // the connected hub may frame the app (the base writes the frame-ancestors itself)
+        // the widget "Seiten" for the desk and a phone's home (SHELL-04): a part of the app at /widgets/sites (Pages/Sites/SitesWidget.cs)
+        Widgets = [new("sites", new Localized("Sites", "Seiten"), [WidgetSize.Small, WidgetSize.Wide], SitesWidget.Address, Perm.SitesRead)],
         Roles = [new AppRole(Roles.Admin, new Localized("Administrator", "Administration"))],
         Settings = [SettingRule.TextList(SiteSettingKeys.RefusedNames, SettingScope.Instance, maxItems: 100, maxLength: 40), .. SitesSettings.Rules],
     };

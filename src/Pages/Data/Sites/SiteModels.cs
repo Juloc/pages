@@ -56,6 +56,12 @@ public sealed record RouteInfo(string State, string? Host, int SitesPort, bool P
 /// <summary>The list of sites with whether the proxy app is set up (the route is then made automatically).</summary>
 public sealed record SitesView(Page<Site> Page, bool Automatic, bool HasDeleted = false, string? Domain = null);
 
+/// <summary>One of the sites of the widget: its name, state and route, and whether its certificate has been pending for too long.</summary>
+public sealed record GlanceSite(Guid Id, string Name, string State, string RouteState, bool CertHanging);
+
+/// <summary>What the widget "Seiten" shows of the person's own sites: how many are online, how many have a problem, whether the proxy app is on, and the three changed last.</summary>
+public sealed record SitesGlance(int Online, int Problems, bool Automatic, IReadOnlyList<GlanceSite> Last);
+
 /// <summary>The names of the settings the sites share.</summary>
 public static class SiteSettingKeys
 {
