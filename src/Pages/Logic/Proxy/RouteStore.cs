@@ -82,7 +82,7 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
     // ---- for the pages of the person ----
 
     public Task<RouteRow?> InfoAsync(Guid userId, Guid id, CancellationToken ct) =>
-        db.FirstAsync("select route_state, route_want, route_note, route_since, route_checked_at, route_cert_until from sites where user_id = $1 and id = $2 and archived_at is null",
+        db.FirstAsync("select route_state, route_want, route_note, route_since, route_checked_at, route_cert_until from sites where user_id = $1 and id = $2 and deleted_at is null",
             r => new RouteRow(r.GetString(0), r.GetString(1), r.TextOrNull(2), r.IsDBNull(3) ? null : r.Time(3), r.IsDBNull(4) ? null : r.Time(4), r.IsDBNull(5) ? null : r.Time(5)), ct, userId, id);
 
     /// <summary>"Ask again" (also the first ask for a site published while the client was off): only a published site whose route is not asked or live.</summary>
@@ -92,7 +92,7 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
         return await db.InTransactionAsync(async (conn, tx) =>
         {
             var n = await conn.ExecAsync(tx, "update sites set route_want = 'present', route_state = 'asked', route_note = null, route_since = null, route_checked_at = null, route_cert_until = null " +
-                "where user_id = $1 and id = $2 and state = 'published' and archived_at is null and route_state in ('none', 'refused')", ct, userId, id);
+                "where user_id = $1 and id = $2 and state = 'published' and deleted_at is null and route_state in ('none', 'refused')", ct, userId, id);
             if (n == 1) await conn.ExecAsync(tx, "delete from route_removals where host = $1", ct, host);
             return n == 1;
         }, ct);

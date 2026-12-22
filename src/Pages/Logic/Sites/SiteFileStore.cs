@@ -25,7 +25,7 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders, Site
         [.. (await db.QueryAsync($"select path, bytes, type from site_files where site_id = $1 and {Mine(2)} order by path", Read, ct, siteId, userId)).Select(f => f with { Type = ContentTypes.For(f.Path) })];
 
     /// <summary>The condition "the site $1 is the person's"; <paramref name="n"/> is the number of the parameter that holds the person.</summary>
-    private static string Mine(int n) => $"exists (select 1 from sites s where s.id = $1 and s.user_id = ${n} and s.archived_at is null)";
+    private static string Mine(int n) => $"exists (select 1 from sites s where s.id = $1 and s.user_id = ${n} and s.deleted_at is null)";
 
     /// <summary>Runs one change of a site at a time (also used by the deletion of the whole site).</summary>
     public async Task<T> ExclusiveAsync<T>(Guid siteId, Func<Task<T>> work, CancellationToken ct)
@@ -99,7 +99,7 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders, Site
         var dir = folders.Of(siteId);
         if (SitePaths.ResolveReal(dir, path) is not { } target) return Error.Invalid("path_invalid", "The path is not allowed.");
 
-        var site = await db.QueryAsync("select bytes, files from sites where id = $1 and user_id = $2 and archived_at is null", r => (Bytes: r.GetInt64(0), Files: r.GetInt32(1)), ct, siteId, userId);
+        var site = await db.QueryAsync("select bytes, files from sites where id = $1 and user_id = $2 and deleted_at is null", r => (Bytes: r.GetInt64(0), Files: r.GetInt32(1)), ct, siteId, userId);
         if (site.Count == 0) return Error.NotFound();
         var oldRow = (await db.QueryAsync($"select bytes, sha256 from site_files where site_id = $1 and path = $2 and {Mine(3)}", r => (Bytes: r.GetInt64(0), Sha: r.GetFieldValue<byte[]>(1)), ct, siteId, path, userId)).Cast<(long Bytes, byte[] Sha)?>().FirstOrDefault();
         long? old = oldRow?.Bytes;

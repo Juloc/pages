@@ -17,9 +17,9 @@ public sealed record RenamedSite(Guid Id, string Name, string PreviousName, stri
 public sealed record ExternalSwitch(Guid Id, bool External);
 public sealed record PreviewLink(string Url);
 public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
-/// <summary>What the tool <c>read_settings</c> answers: the settings of the sites and whether the proxy app is set up and on (never its key).</summary>
 /// <summary>The settings before and after a change of them.</summary>
 public sealed record SettingsChange(PagesSettings Previous, PagesSettings Current);
+/// <summary>What the tool <c>read_settings</c> answers: the settings of the sites and whether the proxy app is set up and on (never its key).</summary>
 public sealed record SettingsView(string Domain, string PreviewHost, string SitesTarget, bool CaddyConnected);
 public sealed record MoveRequest(Guid Id, string? From, string? To);
 public sealed record SitePath(Guid Id, string? Path);

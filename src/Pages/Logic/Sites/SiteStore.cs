@@ -14,8 +14,8 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
     public static Site Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4), r.GetString(5), r.TextOrNull(6), r.GetInt64(7), r.GetInt32(8), r.Time(9), r.Time(10));
 
     /// <summary>One page of the list by name (keyset: the names after the cursor). $2 is null for the first page.</summary>
-    public const string PageSql = $"select {Columns} from sites where user_id = $1 and archived_at is null and ($2::text is null or name > $2) order by name limit $3";
-    public const string FindSql = $"select {Columns} from sites where user_id = $1 and id = $2 and archived_at is null";
+    public const string PageSql = $"select {Columns} from sites where user_id = $1 and deleted_at is null and ($2::text is null or name > $2) order by name limit $3";
+    public const string FindSql = $"select {Columns} from sites where user_id = $1 and id = $2 and deleted_at is null";
 
     public Task<Site?> FindAsync(Guid userId, Guid id, CancellationToken ct = default) =>
         db.FirstAsync(FindSql, Read, ct, userId, id);
@@ -59,7 +59,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
             var site = await db.InTransactionAsync<Site?>(async (conn, tx) =>
             {
                 string? oldName = null, state = null, routeState = null, want = null;
-                await using (var cmd = conn.Cmd(tx, "select name, state, route_state, route_want from sites where user_id = $1 and id = $2 and archived_at is null for update", userId, id))
+                await using (var cmd = conn.Cmd(tx, "select name, state, route_state, route_want from sites where user_id = $1 and id = $2 and deleted_at is null for update", userId, id))
                 await using (var r = await cmd.ExecuteReaderAsync(ct))
                     if (await r.ReadAsync(ct)) (oldName, state, routeState, want) = (r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3));
                 if (oldName is null) return null;
@@ -76,7 +76,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
                     "route_state = case when not $5 then route_state when $6 then 'asked' else 'none' end, " +
                     "route_since = case when $5 then null else route_since end, route_note = case when $5 then null else route_note end, " +
                     "route_checked_at = case when $5 then null else route_checked_at end, route_cert_until = case when $5 then null else route_cert_until end " +
-                    $"where user_id = $1 and id = $2 and archived_at is null returning {Columns}", userId, id, name, external, renamed, askNew, fallbackIndex);
+                    $"where user_id = $1 and id = $2 and deleted_at is null returning {Columns}", userId, id, name, external, renamed, askNew, fallbackIndex);
                 await using var rd = await up.ExecuteReaderAsync(ct);
                 await rd.ReadAsync(ct);
                 return Read(rd);
@@ -112,7 +112,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
                 "route_state = case when $4 and state = 'draft' then 'asked' else route_state end, " +
                 "route_since = case when $4 and state = 'draft' then null else route_since end, route_note = case when $4 and state = 'draft' then null else route_note end, " +
                 "route_checked_at = case when $4 and state = 'draft' then null else route_checked_at end, route_cert_until = case when $4 and state = 'draft' then null else route_cert_until end " +
-                $"where user_id = $1 and id = $2 and archived_at is null returning {Columns}", userId, id, published ? "published" : "draft", ask, published);
+                $"where user_id = $1 and id = $2 and deleted_at is null returning {Columns}", userId, id, published ? "published" : "draft", ask, published);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             return await r.ReadAsync(ct) ? Read(r) : null;
         }, ct);
@@ -126,25 +126,25 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
         db.QueryAsync("select id from sites where user_id = $1", r => r.GetGuid(0), ct, userId);
 
     /// <summary>
-    /// Puts a site of the person in the bin, in the caller's transaction: a draft without route or preview from now on, found by no list, page, tool or public address (every read says <c>archived_at is null</c>); its files and states stay.
+    /// Puts a site of the person in the bin, in the caller's transaction: a draft without route or preview from now on, found by no list, page, tool or public address (every read says <c>deleted_at is null</c>); its files and states stay.
     /// A route it had at the proxy is queued for removal. Returns its name, or null when the person has no such site (a site in the bin included). The caller's service is followed by <see cref="Changed"/> after the commit.
     /// </summary>
     public async Task<string?> ArchiveAsync(SqlTx tx, Guid userId, Guid id, DateTimeOffset now, CancellationToken ct = default)
     {
         var domain = await routes.DomainAsync(ct);
-        var found = await tx.QueryAsync("select name, route_state <> 'none' or route_want <> 'none' from sites where user_id = $1 and id = $2 and archived_at is null for update", r => (Name: r.GetString(0), HadRoute: r.GetBoolean(1)), ct, userId, id);
+        var found = await tx.QueryAsync("select name, route_state <> 'none' or route_want <> 'none' from sites where user_id = $1 and id = $2 and deleted_at is null for update", r => (Name: r.GetString(0), HadRoute: r.GetBoolean(1)), ct, userId, id);
         if (found.Count == 0) return null;
         var (name, hadRoute) = found[0];
         if (hadRoute && RouteHosts.Of(name, domain) is { } host)
             await tx.ExecAsync("insert into route_removals (host) values ($1) on conflict (host) do nothing", ct, host);
         await tx.ExecAsync("delete from previews where site_id = $1", ct, id);
-        await tx.ExecAsync("update sites set archived_at = $3, state = 'draft', route_want = 'none', route_state = 'none', route_since = null, route_note = null, route_checked_at = null, route_cert_until = null where user_id = $1 and id = $2", ct, userId, id, now);
+        await tx.ExecAsync("update sites set deleted_at = $3, state = 'draft', route_want = 'none', route_state = 'none', route_since = null, route_note = null, route_checked_at = null, route_cert_until = null where user_id = $1 and id = $2", ct, userId, id, now);
         return name;
     }
 
     /// <summary>Takes a site of the person out of the bin, as a draft, when it went in less than <see cref="Bin.Keep"/> ago. False: no such site of theirs in the bin, or it is too old. A name that is taken meanwhile throws a unique violation.</summary>
     public async Task<bool> UnarchiveAsync(SqlTx tx, Guid userId, Guid id, DateTimeOffset now, CancellationToken ct = default) =>
-        await tx.ExecAsync("update sites set archived_at = null, updated_at = $3 where user_id = $1 and id = $2 and archived_at > $4", ct, userId, id, now, now - Bin.Keep) == 1;
+        await Bin.RestoreAsync(tx, "sites", id, userId, now, ct);
 
     /// <summary>What the served sites and the proxy job must hear after a site went into or out of the bin.</summary>
     public void Changed()
@@ -157,7 +157,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
     public async Task<int> PurgeBinAsync(DateTimeOffset now, CancellationToken ct = default)
     {
         var before = now - Bin.Keep;
-        var due = await db.QueryAsync("select user_id, id from sites where archived_at <= $1", r => (User: r.GetGuid(0), Id: r.GetGuid(1)), ct, before);
+        var due = await db.QueryAsync("select user_id, id from sites where deleted_at <= $1", r => (User: r.GetGuid(0), Id: r.GetGuid(1)), ct, before);
         var gone = 0;
         foreach (var (user, id) in due)
             if (await DeleteAsync(user, id, ct, before)) gone++;
@@ -176,7 +176,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
             var deleted = await db.InTransactionAsync(async (conn, tx) =>
             {
                 string? name = null; var hadRoute = false;
-                await using (var cmd = conn.Cmd(tx, "select name, route_state <> 'none' or route_want <> 'none' from sites where user_id = $1 and id = $2 and ($3::timestamptz is null or archived_at <= $3) for update", userId, id, archivedBefore))
+                await using (var cmd = conn.Cmd(tx, "select name, route_state <> 'none' or route_want <> 'none' from sites where user_id = $1 and id = $2 and ($3::timestamptz is null or deleted_at <= $3) for update", userId, id, archivedBefore))
                 await using (var r = await cmd.ExecuteReaderAsync(ct))
                     if (await r.ReadAsync(ct)) (name, hadRoute) = (r.GetString(0), r.GetBoolean(1));
                 if (name is null) return false;

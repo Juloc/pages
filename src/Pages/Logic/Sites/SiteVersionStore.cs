@@ -30,7 +30,7 @@ public sealed class SiteVersionStore(NpgsqlDataSource db, SiteFolders folders)
     private readonly Dictionary<string, int> _pinned = [];
 
     /// <summary>"The site $1 is the person's", with the person as parameter number <paramref name="n"/>.</summary>
-    private static string Mine(string site, int n) => $"exists (select 1 from sites s where s.id = {site} and s.user_id = ${n} and s.archived_at is null)";
+    private static string Mine(string site, int n) => $"exists (select 1 from sites s where s.id = {site} and s.user_id = ${n} and s.deleted_at is null)";
 
     // ---- lists ----
 
@@ -93,7 +93,7 @@ public sealed class SiteVersionStore(NpgsqlDataSource db, SiteFolders folders)
         var booked = await db.InTransactionAsync(async (conn, tx) =>
         {
             // the site row is the lock of the booking: two changes of one site never interleave their states
-            await using (var lockCmd = conn.Cmd(tx, "select 1 from sites where id = $1 and user_id = $2 and archived_at is null for update", siteId, userId))
+            await using (var lockCmd = conn.Cmd(tx, "select 1 from sites where id = $1 and user_id = $2 and deleted_at is null for update", siteId, userId))
                 if (await lockCmd.ExecuteScalarAsync(ct) is null) return false;
             Guid? latest = await conn.Cmd(tx, "select id from site_versions where site_id = $1 order by seq desc limit 1", siteId).ExecuteScalarAsync(ct) is Guid g ? g : null;
             List<StateFile>? latestFiles = null;
