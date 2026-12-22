@@ -19,6 +19,6 @@ public sealed class RestoreSiteVersion(SiteVersionStore versions, SiteRestorer r
     {
         if (await versions.FindAsync(c.UserId, c.In.StateId, c.Ct) is not { } state || state.SiteId != c.In.Id) return Error.NotFound();
         var target = await versions.FilesOfAsync(c.UserId, state.Id, c.Ct);
-        return await restorer.BringBackAsync(c.UserId, state.SiteId, target, null, "restore_site_version", c.Ct);
+        return await restorer.BringBackAsync(c.UserId, state.SiteId, target, null, "restore_site_version", c.Ct, SiteActor.Of(c.Caller));
     }
 }

@@ -3,7 +3,14 @@ using Base.Core;
 namespace Pages.Sites;
 
 /// <summary>What the services of the sites take and give (the shapes of the old JSON API, as they were).</summary>
-public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
+{
+    /// <summary>When the newest state of the files was saved; only the list of the sites reads it (null there when the site has no state).</summary>
+    public DateTimeOffset? ChangedAt { get; init; }
+
+    /// <summary>Who made the newest state (<c>page</c>, <c>script</c> or <c>ai</c>), or null when that is not known; only the list reads it.</summary>
+    public string? ChangedBy { get; init; }
+}
 /// <summary>The list of sites: the cursor of the previous page (null for the first) and how many rows.</summary>
 public sealed record SitesQuery(string? After = null, int Limit = 30);
 /// <summary>A site with its address (the tool <c>read_site</c>).</summary>
@@ -44,7 +51,7 @@ public sealed record RouteInfo(string State, string? Host, int SitesPort, bool P
     string? Trouble = null, DateTimeOffset? BusyUntil = null, DateTimeOffset? LastGood = null, bool PollStopped = false);
 
 /// <summary>The list of sites with whether the proxy app is set up (the route is then made automatically).</summary>
-public sealed record SitesView(Page<Site> Page, bool Automatic, bool HasDeleted = false);
+public sealed record SitesView(Page<Site> Page, bool Automatic, bool HasDeleted = false, string? Domain = null);
 
 /// <summary>The names of the settings the sites share.</summary>
 public static class SiteSettingKeys

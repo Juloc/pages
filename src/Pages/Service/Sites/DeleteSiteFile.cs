@@ -20,7 +20,7 @@ public sealed class DeleteSiteFile(SiteStore store, SiteFileStore files) : Servi
     {
         var clean = SitePaths.Normalize(c.In.Path)!;
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        var done = await files.ChangeAsync(c.UserId, c.In.Id, c.Recording ? "delete_site_file" : "page", change => change.DeleteAsync(clean), c.Ct);
+        var done = await files.ChangeAsync(c.UserId, c.In.Id, c.Recording ? "delete_site_file" : "page", change => change.DeleteAsync(clean), c.Ct, SiteActor.Of(c.Caller));
         return done.Value ? new FileChange(done.State) : Error.NotFound();
     }
 }

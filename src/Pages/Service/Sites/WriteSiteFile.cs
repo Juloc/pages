@@ -17,6 +17,6 @@ public sealed class WriteSiteFile(SiteStore store, SiteFileStore files) : Servic
     protected override async ValueTask<Result<FilesWritten>> Run(Call<TextFileWrite> c)
     {
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        return await WriteSiteFiles.AddAsync(files, c.UserId, c.In.Id, [new ReplaceFile(c.In.Path, c.In.Text)], "write_site_file", c.Ct);
+        return await WriteSiteFiles.AddAsync(files, c.UserId, c.In.Id, [new ReplaceFile(c.In.Path, c.In.Text)], "write_site_file", SiteActor.Of(c.Caller), c.Ct);
     }
 }

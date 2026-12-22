@@ -42,6 +42,14 @@ select v.id::uuid, f.path, f.sha256, f.bytes
 from (values ('00000000-0000-7000-8000-0000000c0002'), ('00000000-0000-7000-8000-0000000c0003')) as v(id), site_files f
 where f.site_id = '00000000-0000-7000-8000-0000000b0001';
 
+-- the newest state of two more sites: a script and an AI (the tiles of the list say who changed last)
+insert into site_versions (id, site_id, created_at, user_id, via, added, changed, removed, actor)
+select v.id::uuid, v.site::uuid, now() - v.age, u.id, v.via, 0, 1, 0, v.actor
+from (values
+  ('00000000-0000-7000-8000-0000000c0004', '00000000-0000-7000-8000-0000000b0003', interval '3 hours', 'write_site_file', 'ai'),
+  ('00000000-0000-7000-8000-0000000c0005', '00000000-0000-7000-8000-0000000b0005', interval '2 days', 'replace_site_files', 'script')
+) as v(id, site, age, via, actor), (select id from users order by created_at limit 1) as u;
+
 -- a deleted site that can still be restored (the list of sites then has its quiet link)
 insert into sites (id, user_id, name, state, external, fallback_index, route_state, route_want, bytes, files, created_at, updated_at, deleted_at)
 select '00000000-0000-7000-8000-0000000b0007'::uuid, u.id, 'summer-party', 'draft', false, false, 'none', 'none', 1024, 1, now() - interval '50 days', now() - interval '9 days', now() - interval '9 days'
