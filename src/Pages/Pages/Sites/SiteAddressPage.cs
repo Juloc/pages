@@ -11,6 +11,8 @@ namespace Pages.Sites;
 [Budget(Calls = 2, Trips = 7)]     // ReadRoute runs the stores of 0.x with their own connections (fconns), see docs/DECISIONS.md
 public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, PublishSite publish, UnpublishSite unpublish, AskRouteAgain ask, CheckRoute check, UpdateSite update) : SiteTabPage(readSite, readRoute)
 {
+    private const int MaxQrBytes = 213;     // what the base's Qr holds
+
     public override async ValueTask Load(PageContext c) => await LoadSite(c);
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -36,7 +38,9 @@ public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, P
     public override void Define(PageBody page)
     {
         Frame(page, SiteTab.Address);
-        page.Add(new Card("sites.publishing", PublishParts()));
+        // the QR code of a published address beside the publishing part (under it on a phone)
+        var publishing = PublishParts();
+        page.Add(new Card("sites.publishing", QrPart() is { } qr ? [new PanelRow((2, new El(Tag.Div, publishing).Class("stack")), (1, qr))] : publishing));
         page.Add(new Card("sites.settings", SettingsBody()));
         Actions(page);
     }
@@ -53,6 +57,15 @@ public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, P
         if (Route.PreviewAvailable) buttons.Add(new PostButton(Root + "/preview", "sites.preview") { NewTab = true, Kind = ButtonKind.Outline, Mini = false, IconName = "external" });
         // no row without a button; a missing preview host is explained on the settings page, not here (review U-5)
         return buttons.Count == 0 ? [state] : [state, new El(Tag.Div, [.. buttons]).Class("cluster")];
+    }
+
+    /// <summary>The QR code of the https address with the address as text, or null: for a draft, without a domain, or for an address too long for a code.</summary>
+    private IComponent? QrPart()
+    {
+        if (Current.State != "published" || Route.Host is not { } host) return null;
+        var url = SiteAddress.Url(host);
+        if (System.Text.Encoding.UTF8.GetByteCount(url) > MaxQrBytes) return null;
+        return new El(Tag.Div, new QrCode(url, "sites.qr_label"), new El(Tag.P, new El(Tag.Code, new Text(url))).Class("secret")).Class("stack");
     }
 
     private IComponent SettingsBody()

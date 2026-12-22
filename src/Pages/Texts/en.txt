@@ -32,6 +32,7 @@ sites.external = May load from other servers
 sites.external_hint = Off: the site may only use its own files. On: pictures, fonts, styles, media and scripts may also come from other servers over https. The site still cannot send data to other servers or show other pages in frames.
 sites.own_404 = Own page for wrong addresses: 404.html
 sites.own_404_none = For your own page for wrong addresses, upload a file named 404.html.
+sites.qr_label = QR code of the address
 sites.created = Created
 sites.updated = Changed
 app.files.title = Files

@@ -10,7 +10,7 @@ Pages keeps small static websites: give a site a name, put its files in, look at
 - **Update from a script.** Replace all files of a site from a script on a server with a key, no browser needed (you free it once in Settings).
 - **Nothing gets lost.** Every change of a site's files keeps the state before: look at what changed and bring a state back with one press. A deleted site can be restored for 30 days.
 - **Drafts stay private.** A draft is seen by you alone, through a preview link that works once and for a short time.
-- **Your own error page.** A file `404.html` becomes your own page for wrong addresses.
+- **Share and finish.** A published site shows its address as a QR code, and a file `404.html` becomes your own page for wrong addresses.
 - **Publishing makes the address.** With the family's proxy app connected, publishing asks it for the address and the certificate, and taking a site back removes them. You see the state of the address while it is made.
 - **Safe by default.** Every site has its own address and strict security headers, no directory listings and no hidden files. A site can never reach the app itself or another site.
 - **Works on its own.** One container and its database; signing in through the hub of the family is optional. It speaks German and English and follows your light or dark setting.
