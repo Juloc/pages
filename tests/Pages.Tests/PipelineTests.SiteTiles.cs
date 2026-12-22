@@ -1,4 +1,6 @@
 using Base.Service;
+using Pages.Proxy;
+using Pages.Settings;
 using Pages.Sites;
 
 namespace Pages.Tests;
@@ -38,8 +40,8 @@ public sealed partial class PipelineTests
     {
         var id = await MakeSite("lost", "<p>x</p>");
         await Publish(id);
-        Ok(await Run(Svc<Pages.Settings.ChangeProxyKey>(), new Pages.Settings.ProxyKeyRequest(FakeProxy.Key)));
-        Ok(await Run(Svc<Pages.Settings.UpdateProxySettings>(), new Pages.Settings.ProxySettingsRequest(FakeProxy.Address, true)));
+        Ok(await Run(Svc<ChangeProxyKey>(), new ProxyKeyRequest(FakeProxy.Key)));
+        Ok(await Run(Svc<UpdateProxySettings>(), new ProxySettingsRequest(FakeProxy.Address, true)));
         var tile = Tile(await Text(await Page("/")), id);
         Assert.Contains("Online, route missing", tile);
         Assert.Contains("href=\"https://lost.example.com/\"", tile);
