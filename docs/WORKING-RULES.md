@@ -14,7 +14,7 @@ An app of the owner's family for mini-sites: small static websites, each a name 
 4. **Nothing private in the repository:** no real domain, address, host name or account; examples use `example.com`.
 5. **Small and readable**, plain SQL, no build step in the browser, no new packages.
 6. **Say what was not checked.** Report to the owner in German, short; files in English.
-7. **Releases, the GitHub repository and the deployment are the orchestrator's** and need the owner's yes. No push.
+7. **Chats commit, push and merge into `dev` on their own** (agent rules C-04). Releases (`dev` into `main`, tag, GitHub Release) and the deployment need the owner's yes.
 
 ## Rules of the base (from its template)
 

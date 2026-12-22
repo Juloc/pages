@@ -60,14 +60,15 @@ public sealed partial class PipelineTests
         Assert.Contains($"/sites/{site.Id:D}", list);
         Assert.Contains("/sites/new", list);                         // the action of the page ("New site"), also the pill's "+" on a phone
 
+        var address = await Text(await Page($"/sites/{site.Id:D}/address"));
+        Assert.Contains($"action=\"/sites/{site.Id:D}/address\"", address);                  // the buttons are forms
+        Assert.Contains("value=\"publish\"", address);
+        Assert.Contains("data-region=\"route\"", address);                                  // the live region, with its state of the load inside
+        Assert.Contains(RouteLive.Stream, address);
         var one = await Text(await Page($"/sites/{site.Id:D}"));
-        Assert.Contains($"action=\"/sites/{site.Id:D}\"", one);                            // the buttons are forms
-        Assert.Contains("value=\"publish\"", one);
         Assert.Contains($"action=\"/sites/{site.Id:D}/upload\"", one);                      // the upload is a real form with real file inputs
         Assert.Contains("enctype=\"multipart/form-data\"", one);
         Assert.Contains("webkitdirectory", one);                                            // the folder choice
-        Assert.Contains("data-region=\"route\"", one);                                      // the live region, with its state of the load inside
-        Assert.Contains(RouteLive.Stream, one);
         Assert.Contains("index.html", one);
 
         var settings = await Text(await Page("/settings"));
@@ -82,12 +83,12 @@ public sealed partial class PipelineTests
         Assert.Single(Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Page.Items);
 
         // publish and take back through the form of the page
-        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "publish"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}/address", ("do", "publish"))).StatusCode);
         Assert.Equal("published", Ok(await Run(Svc<ReadSiteRow>(), site.Id)).State);
-        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "unpublish"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}/address", ("do", "unpublish"))).StatusCode);
         Assert.Equal("draft", Ok(await Run(Svc<ReadSiteRow>(), site.Id)).State);
         // the switches
-        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "settings"), ("external", "1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}/address", ("do", "settings"), ("external", "1"))).StatusCode);
         var changed = Ok(await Run(Svc<ReadSiteRow>(), site.Id));
         Assert.True(changed.External);
         Assert.False(changed.FallbackIndex);
@@ -279,15 +280,15 @@ public sealed partial class PipelineTests
         var id = await MakeSite("nodomain", "<p>x</p>");
         Refused(await Run(Svc<PublishSite>(), id), "domain_none");
         Assert.Equal("draft", Ok(await Run(Svc<ReadSiteRow>(), id)).State);
-        var html = await Text(await Page($"/sites/{id:D}"));
+        var html = await Text(await Page($"/sites/{id:D}/address"));
         Assert.DoesNotContain("value=\"publish\"", html);
         Assert.DoesNotContain("by hand", html);
         Assert.Contains("href=\"/settings\"", html);
         // with a domain it is offered and works, and the address is a link that opens in a new tab
         await Settings("example.com", "");
-        Assert.Contains("value=\"publish\"", await Text(await Page($"/sites/{id:D}")));
+        Assert.Contains("value=\"publish\"", await Text(await Page($"/sites/{id:D}/address")));
         await Publish(id);
-        var published = await Text(await Page($"/sites/{id:D}"));
+        var published = await Text(await Page($"/sites/{id:D}/address"));
         Assert.Contains("href=\"https://nodomain.example.com/\"", published);
         Assert.Contains("target=\"_blank\"", published);
     }
@@ -297,7 +298,7 @@ public sealed partial class PipelineTests
     {
         await Settings("example.com", "");
         var id = await MakeSite("oneline", "<p>x</p>");
-        var draft = await Text(await Page($"/sites/{id:D}"));
+        var draft = await Text(await Page($"/sites/{id:D}/address"));
         Assert.Contains("Draft, only you can see it.", draft);
         Assert.DoesNotContain("No route", draft);
         Assert.DoesNotContain("by hand", draft);
@@ -305,7 +306,7 @@ public sealed partial class PipelineTests
         Assert.DoesNotContain("root of its host", draft);
 
         await Publish(id);
-        var published = await Text(await Page($"/sites/{id:D}"));
+        var published = await Text(await Page($"/sites/{id:D}/address"));
         Assert.Contains("Online at", published);
         Assert.Contains("href=\"https://oneline.example.com/\"", published);
         Assert.Contains("rel=\"noopener noreferrer\"", published);
@@ -322,7 +323,7 @@ public sealed partial class PipelineTests
         var id = await MakeSite("emptied", "<p>x</p>");
         await Publish(id);
         await Settings("", "");
-        var html = await Text(await Page($"/sites/{id:D}"));
+        var html = await Text(await Page($"/sites/{id:D}/address"));
         Assert.Contains("Online, but without an address", html);
         Assert.DoesNotContain("Publishing needs a domain", html);
         Assert.Contains("href=\"/settings\"", html);
@@ -398,9 +399,9 @@ public sealed partial class PipelineTests
         var part = await Page($"/sites/{id:D}/route", partHeader: "1");
         Assert.Equal(HttpStatusCode.OK, part.StatusCode);
         var fragment = await Text(part);
-        Assert.Contains("class=\"route\"", fragment);
+        Assert.Contains("class=\"state-line\"", fragment);
         Assert.DoesNotContain("<html", fragment);
-        var whole = await Text(await Page($"/sites/{id:D}"));
+        var whole = await Text(await Page($"/sites/{id:D}/address"));
         Assert.Contains(fragment.Trim(), whole);                                             // the region's inside is exactly the part's answer
 
         // the job writes a state of the route: the open pages are told (a region event on the topic of the stream)
@@ -424,7 +425,7 @@ public sealed partial class PipelineTests
         var bad = await MakeSite("bad", "<p>x</p>");
         await Publish(bad);
         await Pump();
-        var refused = await Text(await Page($"/sites/{bad:D}"));
+        var refused = await Text(await Page($"/sites/{bad:D}/address"));
         Assert.Contains("grant does not list this domain", refused);                              // the reason, in words
         Assert.Contains("value=\"ask\"", refused);                                                 // "Ask again" is a button that posts
         Assert.DoesNotContain(FakeProxy.Key, refused);
@@ -432,10 +433,10 @@ public sealed partial class PipelineTests
         var waiting = await MakeSite("wait", "<p>x</p>");
         await Publish(waiting);
         await Pump();
-        var page = await Text(await Page($"/sites/{waiting:D}"));
+        var page = await Text(await Page($"/sites/{waiting:D}/address"));
         Assert.Contains("value=\"check\"", page);                                                  // "Check now" without script
-        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{waiting:D}", ("do", "check"))).StatusCode);
-        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{bad:D}", ("do", "ask"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{waiting:D}/address", ("do", "check"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{bad:D}/address", ("do", "ask"))).StatusCode);
     }
 
     [Fact]

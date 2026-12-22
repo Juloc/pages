@@ -10,13 +10,13 @@ public sealed partial class SitePage
     {
         var parts = new List<IComponent>
         {
-            new UsageMeter(_site.Bytes, SiteLimits.MaxSite) { Tone = Tone(_site.Bytes, SiteLimits.MaxSite) },
+            new UsageMeter(Current.Bytes, SiteLimits.MaxSite) { Tone = Tone(Current.Bytes, SiteLimits.MaxSite) },
         };
         // the count of files only when it is near its limit (80 % and more): far from it the meter says nothing a person needs (P-11)
-        if (_site.Files * 100L >= SiteLimits.MaxFiles * 80L)
-            parts.Add(new Meter(_site.Files, SiteLimits.MaxFiles) { LabelKey = "files.count", TextKey = "files.count_text", Tone = Tone(_site.Files, SiteLimits.MaxFiles) });
+        if (Current.Files * 100L >= SiteLimits.MaxFiles * 80L)
+            parts.Add(new Meter(Current.Files, SiteLimits.MaxFiles) { LabelKey = "files.count", TextKey = "files.count_text", Tone = Tone(Current.Files, SiteLimits.MaxFiles) });
         parts.Add(new El(Tag.P, new T("files.limits")).Class("muted"));
-        if (_canWrite)
+        if (CanWrite)
             parts.Add(new FileDrop(address + "/upload", "files") { FilesAndFolder = true, SendOnChoose = true, Id = "drop", HintKey = "app.files.drop_hint", SubmitKey = "app.files.upload" });
         Column<SiteFile>[] columns =
         [
@@ -30,7 +30,7 @@ public sealed partial class SitePage
 
     private static string Tone(long value, long max) => value * 100 >= max * 95 ? "danger" : value * 100 >= max * 80 ? "warn" : "";
 
-    private bool CanEdit(SiteFile f) => _canWrite && ReadEditorText.Offers(f.Type, f.Bytes);
+    private bool CanEdit(SiteFile f) => CanWrite && ReadEditorText.Offers(f.Type, f.Bytes);
 
     private void RowActions(ref Html h, SiteFile f, string address)
     {
@@ -38,7 +38,7 @@ public sealed partial class SitePage
         var items = new List<MenuItem>();
         // the tap on the row is the editor, or the download when the file cannot be edited: the menu holds the other actions only (review U-4)
         if (CanEdit(f)) items.Add(MenuItem.Link("app.files.download", address + "/download" + q, "download"));
-        if (_canWrite)
+        if (CanWrite)
         {
             items.Add(MenuItem.Link("files.rename", address + "/move" + q, "folder"));
             items.Add(MenuItem.Link("common.delete", address + "/delete-file" + q, Ic.Trash, danger: true));

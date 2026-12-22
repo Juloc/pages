@@ -13,7 +13,7 @@ public sealed class RouteStatus(Site site, RouteInfo route, bool canWrite) : ICo
         var state = RouteWords.Shown(site, route);
         var published = site.State == "published";
         var host = route.Host;
-        h.Open(Tag.Div); h.Class("route"u8);
+        h.Open(Tag.Div); h.Class("stack"u8);
         StateLine(ref h, published, host);
         if (RouteWords.ShowsDetails(site, route, state)) Details(ref h, state, host);
         else if (published && host is not null && !route.Automatic) new FoldCard("sites.by_hand_summary", ByHand(route, host)).Write(ref h);
@@ -47,8 +47,8 @@ public sealed class RouteStatus(Site site, RouteInfo route, bool canWrite) : ICo
     private void Details(ref Html h, string state, string? host)
     {
         var id = site.Id.ToString("D");
-        var action = "/sites/" + id;
-        h.Open(Tag.Div); h.Class("route-head"u8);
+        var action = "/sites/" + id + "/address";
+        h.Open(Tag.Div); h.Class("cluster"u8);
         h.Open(Tag.Span); h.Class("muted"u8); h.T("sites.route.title"); h.Close(Tag.Span);
         Badge.Write(ref h, RouteWords.ChipKey(state), RouteWords.ChipKind(state));
         h.Close(Tag.Div);

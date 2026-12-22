@@ -20,7 +20,8 @@ public sealed class SiteDeletePage(ReadSiteRow read, DeleteSite delete) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(delete, c.RouteGuid("id") ?? Guid.Empty);
-        return result.Ok ? PageResult.Redirect("/", "hint.site_deleted") : PageResult.From(result.Error!);
+        var id = c.RouteGuid("id") ?? Guid.Empty;
+        return result.Ok ? PageResult.Redirect("/", "hint.site_deleted", action: new HintAction($"/deleted/{id:D}/restore", "common.undo", Post: true)) : PageResult.From(result.Error!);
     }
 
     public override void Define(PageBody page) =>

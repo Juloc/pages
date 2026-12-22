@@ -15,6 +15,8 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step
 
+**2026-12-22 (branch `feat/site-tabs`, on top of `feat/ai-tools`):** the page of a site has the tabs files (`/sites/{id}`), states (`/sites/{id}/states`, one state under `/states/{state}`) and address (`/sites/{id}/address`); deleted sites under `/deleted`; `SitePage.css` is gone. Base has no text diff part used yet: a state lists paths only. Looked at with the walkthrough at 375 and 1440; not merged, not live.
+
 **2026-12-22 (branch `feat/ai-tools`, on top of `feat/site-versions`):** every action on one's sites is a tool of the base's door (ARCHITECTURE.md, "Tools for an AI"); `delete_site` moves a site to a bin for 30 days (migration 006, `RestoreSite`, `SiteBinWorker`), no step-up any more. No new page or button: a delete from the page has no way back in the interface yet, a delete by an AI is restored on "what my AI did". Not looked at in a browser.
 
 **2026-12-22 (branch `feat/site-versions`):** states of a site (migration 005, `SiteVersionStore`, `SiteRestorer`, tools `read_site_versions`, `read_site_change`, `undo_site_change`, `restore_site_version`; `replace_site_files` names its undo). No page yet (tab "Stände" is the next slice); not merged, not looked at in a browser, no real-disk volume test.
@@ -40,7 +42,7 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 - Run: `docker compose up -d --build` (health check in the image). Tests: `scripts/test.sh` (throwaway PostgreSQL; without `BASE_TEST_DB` the database tests are skipped); `base/tools/check.sh` before a push; `scripts/check-app.sh --head` for drift. `PageBudgetTests` asks every fixed page with 10 000 sites; the walkthrough runs 240 views (375/820/1440, light and dark, with and without script).
 - Release: GitHub Release from the release workflow on a tag; image `ghcr.io/juloc/pages:<version>`. Deploys are done with the owner's yes from `deploy/stack/docker-compose.yml`.
 - Windows notes: builds and tests through the heavy-job wrapper; `.gitattributes` keeps LF (without it the base MANIFEST checks fail); `.gitignore` must not match `Data/` (case-insensitive, hid source folders once); the walkthrough needs a local Chrome.
-- Commits as the owner's noreply identity (see the base rules); no push without his yes.
+- Commits as the owner's noreply identity (see the base rules); push and merge into `dev` freely, a release only with his yes (agent rules C-04).
 
 ## Known deviations and not verified
 

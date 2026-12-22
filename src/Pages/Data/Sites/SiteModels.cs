@@ -44,7 +44,7 @@ public sealed record RouteInfo(string State, string? Host, int SitesPort, bool P
     string? Trouble = null, DateTimeOffset? BusyUntil = null, DateTimeOffset? LastGood = null, bool PollStopped = false);
 
 /// <summary>The list of sites with whether the proxy app is set up (the route is then made automatically).</summary>
-public sealed record SitesView(Page<Site> Page, bool Automatic);
+public sealed record SitesView(Page<Site> Page, bool Automatic, bool HasDeleted = false);
 
 /// <summary>The names of the settings the sites share.</summary>
 public static class SiteSettingKeys
@@ -74,3 +74,6 @@ public sealed record SiteChange(Guid Id, DateTimeOffset At, string Via, IReadOnl
 public sealed record RestoreVersion(Guid Id, Guid StateId);
 /// <summary>What a change that brings a site back did: the id of the new state (null when the files were already so) and how many files were added, changed and removed.</summary>
 public sealed record BackOutcome(Guid? Id, int Added, int Changed, int Removed);
+
+/// <summary>A deleted site that can still be restored, with the days it is still kept.</summary>
+public sealed record DeletedSite(Guid Id, string Name, int DaysLeft);
