@@ -45,7 +45,7 @@ public sealed class ReplaceSiteFiles(SiteStore store, SiteFileStore files) : Ser
             foreach (var old in await change.ListAsync())
                 if (!keep.Contains(old.Path) && await change.DeleteAsync(old.Path)) removed++;
             return (Error: (Error?)null, Written: written, Removed: removed);
-        }, c.Ct);
+        }, c.Ct, SiteActor.Of(c.Caller));
         if (done.Value.Error is { } error) return error;
         return new ReplaceOutcome(done.Value.Written, done.Value.Removed, total, done.State);
     }

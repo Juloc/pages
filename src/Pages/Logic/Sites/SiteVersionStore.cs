@@ -85,7 +85,7 @@ public sealed class SiteVersionStore(NpgsqlDataSource db, SiteFolders folders)
     /// first gets a state of <paramref name="before"/> (via <c>initial</c> or <c>outside</c>), so the change can be taken back. Returns the new state's id, or null when nothing changed (no state is made).
     /// Prunes the site's old states afterwards.
     /// </summary>
-    public async Task<Guid?> RecordAsync(Guid userId, Guid siteId, IReadOnlyList<StateFile> before, string via, CancellationToken ct = default)
+    public async Task<Guid?> RecordAsync(Guid userId, Guid siteId, IReadOnlyList<StateFile> before, string via, CancellationToken ct = default, string? by = null)
     {
         var after = await SnapshotAsync(userId, siteId, ct);
         if (Same(before, after)) return null;
@@ -107,9 +107,9 @@ public sealed class SiteVersionStore(NpgsqlDataSource db, SiteFolders folders)
             if (latestFiles is null || !Same(latestFiles, before))
             {
                 var diff = latestFiles is null ? new StateDiff([.. before.Select(f => f.Path)], [], []) : Diff(latestFiles, before);
-                await InsertAsync(conn, tx, Ids.New(), siteId, userId, latestFiles is null ? "initial" : "outside", diff, before, ct);
+                await InsertAsync(conn, tx, Ids.New(), siteId, userId, latestFiles is null ? "initial" : "outside", null, diff, before, ct);
             }
-            await InsertAsync(conn, tx, id, siteId, userId, via, Diff(before, after), after, ct);
+            await InsertAsync(conn, tx, id, siteId, userId, via, by, Diff(before, after), after, ct);
             return true;
         }, ct);
         if (!booked) return null;
@@ -117,9 +117,9 @@ public sealed class SiteVersionStore(NpgsqlDataSource db, SiteFolders folders)
         return id;
     }
 
-    private static async Task InsertAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid id, Guid siteId, Guid userId, string via, StateDiff diff, IReadOnlyList<StateFile> files, CancellationToken ct)
+    private static async Task InsertAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid id, Guid siteId, Guid userId, string via, string? by, StateDiff diff, IReadOnlyList<StateFile> files, CancellationToken ct)
     {
-        await conn.ExecAsync(tx, "insert into site_versions (id, site_id, user_id, via, added, changed, removed) values ($1, $2, $3, $4, $5, $6, $7)", ct, id, siteId, userId, via, diff.Added.Count, diff.Changed.Count, diff.Removed.Count);
+        await conn.ExecAsync(tx, "insert into site_versions (id, site_id, user_id, via, added, changed, removed, actor) values ($1, $2, $3, $4, $5, $6, $7, $8)", ct, id, siteId, userId, via, diff.Added.Count, diff.Changed.Count, diff.Removed.Count, by);
         if (files.Count == 0) return;
         await conn.ExecAsync(tx, "insert into site_version_files (version_id, path, sha256, bytes) select $1, p, s, b from unnest($2::text[], $3::bytea[], $4::bigint[]) as t (p, s, b)", ct,
             id, files.Select(f => f.Path).ToArray(), files.Select(f => f.Sha256).ToArray(), files.Select(f => f.Bytes).ToArray());

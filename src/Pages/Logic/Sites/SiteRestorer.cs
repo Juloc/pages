@@ -12,7 +12,7 @@ public sealed class SiteRestorer(SiteFileStore files, SiteVersionStore versions,
     /// <summary>
     /// <paramref name="mustBe"/>, when given, is the list the site has to be at right now (an undo is only allowed while the site is still as the change left it): otherwise <c>site.changed_since</c> and nothing is touched.
     /// </summary>
-    public async Task<Result<BackOutcome>> BringBackAsync(Guid userId, Guid siteId, IReadOnlyList<StateFile> target, IReadOnlyList<StateFile>? mustBe, string via, CancellationToken ct)
+    public async Task<Result<BackOutcome>> BringBackAsync(Guid userId, Guid siteId, IReadOnlyList<StateFile> target, IReadOnlyList<StateFile>? mustBe, string via, CancellationToken ct, string? by = null)
     {
         var done = await files.ChangeAsync<(Error? Error, StateDiff? Diff)>(userId, siteId, via, async change =>
         {
@@ -37,7 +37,7 @@ public sealed class SiteRestorer(SiteFileStore files, SiteVersionStore versions,
                 if (!written.Ok) return (written.Error, diff);
             }
             return (null, diff);
-        }, ct);
+        }, ct, by);
         if (done.Value.Error is { } error) return error;
         var d = done.Value.Diff!;
         return new BackOutcome(done.State, d.Added.Count, d.Changed.Count, d.Removed.Count);

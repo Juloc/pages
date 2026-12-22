@@ -18,7 +18,7 @@ public sealed class MoveSiteFile(SiteStore store, SiteFileStore files) : Service
     {
         var (from, to) = (SitePaths.Normalize(c.In.From)!, SitePaths.Normalize(c.In.To)!);
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        var done = await files.ChangeAsync(c.UserId, c.In.Id, c.Recording ? "move_site_file" : "page", change => change.MoveAsync(from, to), c.Ct);
+        var done = await files.ChangeAsync(c.UserId, c.In.Id, c.Recording ? "move_site_file" : "page", change => change.MoveAsync(from, to), c.Ct, SiteActor.Of(c.Caller));
         return done.Value.Ok ? new FileChange(done.State) : done.Value.Error!;
     }
 }

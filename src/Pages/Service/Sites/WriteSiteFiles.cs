@@ -19,11 +19,11 @@ public sealed class WriteSiteFiles(SiteStore store, SiteFileStore files) : Servi
     protected override async ValueTask<Result<FilesWritten>> Run(Call<ReplaceFiles> c)
     {
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        return await AddAsync(files, c.UserId, c.In.Id, c.In.Files, "write_site_files", c.Ct);
+        return await AddAsync(files, c.UserId, c.In.Id, c.In.Files, "write_site_files", SiteActor.Of(c.Caller), c.Ct);
     }
 
     /// <summary>Writes the files into a site of the person (who was checked already) as one state.</summary>
-    internal static async ValueTask<Result<FilesWritten>> AddAsync(SiteFileStore files, Guid userId, Guid siteId, IReadOnlyList<ReplaceFile>? given, string via, CancellationToken ct)
+    internal static async ValueTask<Result<FilesWritten>> AddAsync(SiteFileStore files, Guid userId, Guid siteId, IReadOnlyList<ReplaceFile>? given, string via, string by, CancellationToken ct)
     {
         var set = ReplaceSiteFiles.Prepare(given);
         if (!set.Ok) return set.Error!;
@@ -45,7 +45,7 @@ public sealed class WriteSiteFiles(SiteStore store, SiteFileStore files) : Servi
                 written++;
             }
             return (Error?)null;
-        }, ct);
+        }, ct, by);
         if (done.Value is { } error) return error;
         return new FilesWritten(items.Count, total, done.State);
     }
