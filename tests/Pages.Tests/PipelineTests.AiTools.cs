@@ -208,8 +208,9 @@ public sealed partial class PipelineTests
         Refused(await Run(Svc<ReadSiteVersions>(), site), "not_found");
         Refused(await Run(Svc<PublishSite>(), site), "not_found");
         Refused(await Run(Svc<UndoSiteChange>(), states[0]), "not_found");
-        Assert.Empty(Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Items);
-        Refused(await Run(Svc<RestoreSite>(), archived, person: Guid.NewGuid()), "not_found");
+        Assert.Empty(Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Page.Items);
+        var (other, _) = await _kit.AddPersonAsync("other", "admin");
+        Refused(await Run(Svc<RestoreSite>(), archived, person: other), "not_found");
 
         Ok(await Run(Svc<RestoreSite>(), archived));
         var back = Ok(await Run(Svc<ReadSite>(), site)).Site;
