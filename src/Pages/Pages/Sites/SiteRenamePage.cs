@@ -4,7 +4,7 @@ namespace Pages.Sites;
 
 /// <summary>Renaming a site as a dialog page. A rename moves the route at the proxy (the service sees to it); the files stay where they are, because the folder is named by the id.</summary>
 [Page("/sites/{id:guid}/rename", PagesHost.Perm.SitesWrite, MaxBody = 4096)]
-public sealed class SiteRenamePage(ReadSite read, UpdateSite update) : Page
+public sealed class SiteRenamePage(ReadSiteRow read, RenameSite rename) : Page
 {
     private Site _site = default!;
 
@@ -18,7 +18,7 @@ public sealed class SiteRenamePage(ReadSite read, UpdateSite update) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var id = c.RouteGuid("id") ?? Guid.Empty;
-        var result = await c.Run(update, new SiteUpdate(id, form.Get("name"), null));
+        var result = await c.Run(rename, new RenameRequest(id, form.Get("name")));
         return result.Ok ? PageResult.Redirect("/sites/" + id.ToString("D"), "hint.site_renamed") : Answer.Of(result.Error!);
     }
 

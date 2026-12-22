@@ -12,7 +12,7 @@ using Pages.Sites;
 namespace Pages.Tests;
 
 /// <summary>
-/// The sites through the tool door of the base (<c>POST /api/mcp/v1</c>, an access token as the bearer): the three tools of the sites, the key, the gate of a write (freed once by the person), and what <c>replace_site_files</c> checks before it writes.
+/// The sites through the tool door of the base (<c>POST /api/mcp/v1</c>, an access token as the bearer): the tools of the sites, the key, the gate of a write (freed once by the person), and what <c>replace_site_files</c> checks before it writes.
 /// </summary>
 public sealed partial class PipelineTests
 {
@@ -72,15 +72,12 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
-    public async Task The_three_site_tools_are_listed_and_the_others_are_not()
+    public async Task A_list_shows_the_eight_main_tools_and_no_more()
     {
         var token = await TokenOf(_admin);
         var (_, body) = await Door(token, new { jsonrpc = "2.0", id = 1, method = "tools/list" });
-        var names = body.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
-        Assert.Contains("read_sites", names);
-        Assert.Contains("read_site_files", names);
-        Assert.Contains(Replace, names);
-        Assert.DoesNotContain(names, n => n!.Contains("delete") || n.Contains("publish") || n.Contains("settings") || n.Contains("route") || n.Contains("preview"));
+        var names = body.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(["create_site", "publish_site", "read_site", "read_site_files", "read_sites", Replace, "undo_site_change", "write_site_file"], names);
     }
 
     [Fact]
@@ -117,8 +114,8 @@ public sealed partial class PipelineTests
     public async Task A_replace_publishes_nothing_new_keeps_the_state_drops_old_files_and_serves_the_new_ones()
     {
         var site = await MakeSite("blog", "<h1>old</h1>");
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site, "old/page.html", new MemoryStream([1, 2]), 2)));
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site, "gone.txt", new MemoryStream([1]), 1)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(site, "old/page.html", new MemoryStream([1, 2]), 2)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(site, "gone.txt", new MemoryStream([1]), 1)));
         await Publish(site);
         await Free(_admin, Replace);
         var token = await TokenOf(_admin);
@@ -136,7 +133,7 @@ public sealed partial class PipelineTests
         Assert.Equal(12 + 3 + svg.Length, answer.RootElement.GetProperty("bytes").GetInt64());
 
         Assert.Equal(["img/dot.bin", "index.html", "status.svg"], await PathsOf(site));
-        Assert.Equal("published", Ok(await Run(Svc<ReadSite>(), site)).State);
+        Assert.Equal("published", Ok(await Run(Svc<ReadSiteRow>(), site)).State);
         Assert.Equal("<h1>new</h1>", await Text(await Http("/", "blog.example.com", 8081)));
         Assert.Equal(svg, await Text(await Http("/status.svg", "blog.example.com", 8081)));
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/gone.txt", "blog.example.com", 8081)).StatusCode);
@@ -218,7 +215,7 @@ public sealed partial class PipelineTests
         var mine = await MakeSite("mine", "<h1>mine</h1>");
         var (other, _) = await _kit.AddPersonAsync("other", "admin");
         var theirs = Ok(await Run(Svc<CreateSite>(), new SiteRequest("theirs"), person: other)).Id;
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(theirs, "secret.html", new MemoryStream([1, 2, 3]), 3), person: other));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(theirs, "secret.html", new MemoryStream([1, 2, 3]), 3), person: other));
         await Free(_admin, Replace);
         var token = await TokenOf(_admin);
 

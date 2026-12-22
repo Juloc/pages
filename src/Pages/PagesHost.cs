@@ -73,11 +73,14 @@ public static class PagesHost
         builder.Services.AddProxyClient();
         builder.Services.AddSingleton<RouteEngine>();
         builder.Services.AddHostedService<RouteJob>();
+        builder.Services.AddHostedService<SiteBinWorker>();
         builder.Services.AddSingleton<PagesSettingsStore>();
         builder.Services.AddSingleton<RouteViews>();
         builder.Services.AddSingleton<SiteStore>();
         builder.Services.AddSingleton<IPersonDeleting, PersonSitesCleanup>();
+        builder.Services.AddSingleton<SiteVersionStore>();
         builder.Services.AddSingleton<SiteFileStore>();
+        builder.Services.AddSingleton<SiteRestorer>();
         // the same default as the base (OPS-02): without BASE_DB the service db of the stack
         builder.Services.AddSingleton(sp => SitesDb.Create(sp.GetRequiredService<IConfiguration>()["BASE_DB"] is { Length: > 0 } given ? given : BaseApp.DefaultConnection, sp.GetRequiredService<IConfiguration>()["BASE_DB_PASSWORD_FILE"]));
         builder.Services.AddSingleton<SitesLimiter>();
@@ -116,6 +119,13 @@ public static class PagesHost
     {
         await app.StartBaseAsync();
         await SiteRepair.RunAsync(app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), app.Services.GetRequiredService<SiteFolders>(), app.Services.GetRequiredService<TimeProvider>(), app.Logger);
+        // the clean-up of the states: old states of every site, and kept contents no state uses (older than an hour, so a change that is running now is never touched)
+        await app.Services.GetRequiredService<SiteVersionStore>().SweepAsync(TimeSpan.FromHours(1));
+        // a site went into the bin or came out: the served sites and the proxy job hear it only after the commit
+        app.Services.GetRequiredService<WriteNotifier>().Subscribe(done =>
+        {
+            if (done.Service == typeof(DeleteSite) || done.Service == typeof(RestoreSite)) app.Services.GetRequiredService<SiteStore>().Changed();
+        });
         await app.StartAsync();
     }
 }

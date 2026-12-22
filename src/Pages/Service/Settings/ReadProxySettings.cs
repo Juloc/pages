@@ -8,7 +8,7 @@ using Pages.Sites;
 namespace Pages.Settings;
 
 /// <summary>What a page sees of the proxy settings: never the key, only that there is one and its visible id.</summary>
-[NoTool("a page's own service; settings are the owner's")]
+[NoTool("shows the address the key is sent to, which stays with the person; read_settings says whether Caddy is connected")]
 public sealed class ReadProxySettings(ProxySettingsStore settings, ProxyStatus status, TimeProvider clock) : Service<None, ProxySettingsDto>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SettingsWrite);

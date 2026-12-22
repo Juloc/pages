@@ -83,12 +83,12 @@ public sealed partial class PipelineTests
 
         // publish and take back through the form of the page
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "publish"))).StatusCode);
-        Assert.Equal("published", Ok(await Run(Svc<ReadSite>(), site.Id)).State);
+        Assert.Equal("published", Ok(await Run(Svc<ReadSiteRow>(), site.Id)).State);
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "unpublish"))).StatusCode);
-        Assert.Equal("draft", Ok(await Run(Svc<ReadSite>(), site.Id)).State);
+        Assert.Equal("draft", Ok(await Run(Svc<ReadSiteRow>(), site.Id)).State);
         // the switches
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "settings"), ("external", "1"))).StatusCode);
-        var changed = Ok(await Run(Svc<ReadSite>(), site.Id));
+        var changed = Ok(await Run(Svc<ReadSiteRow>(), site.Id));
         Assert.True(changed.External);
         Assert.False(changed.FallbackIndex);
     }
@@ -106,7 +106,7 @@ public sealed partial class PipelineTests
     public async Task The_row_menu_holds_only_the_actions_the_tap_does_not_do()
     {
         var id = await MakeSite("menu", "<p>x</p>");
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
         var html = await Text(await Page($"/sites/{id:D}"));
         static int Count(string text, string part) => text.Split(part).Length - 1;
         // a text file: the tap is the editor (once, no second edit link), the menu offers the download
@@ -123,7 +123,7 @@ public sealed partial class PipelineTests
     public async Task The_page_of_the_file_table_is_kept_through_the_row_links_and_every_file_action_and_a_gone_path_still_shows_the_right_page()
     {
         var id = await MakeSite("pager", "<p>x</p>");
-        for (var i = 0; i < 90; i++) Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, $"f{i:D3}.txt", new MemoryStream([1]), 1)));
+        for (var i = 0; i < 90; i++) Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, $"f{i:D3}.txt", new MemoryStream([1]), 1)));
         // the third page starts after the last row of the second (40 rows a page)
         var html = await Text(await Page($"/sites/{id:D}?after=f079.txt"));
         Assert.Contains("f080.txt", html);
@@ -203,7 +203,7 @@ public sealed partial class PipelineTests
     public async Task The_dialogs_of_a_file_refuse_a_missing_or_unknown_path_and_an_unknown_site()
     {
         var id = await MakeSite("dialogs", "<p>x</p>");
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "css/site.css", new MemoryStream([1]), 1)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, "css/site.css", new MemoryStream([1]), 1)));
         foreach (var dialog in new[] { "delete-file", "move" })
         {
             Assert.Equal(HttpStatusCode.NotFound, (await Page($"/sites/{id:D}/{dialog}")).StatusCode);
@@ -258,7 +258,7 @@ public sealed partial class PipelineTests
         var open = Ok(await Run(Svc<ReadSiteFile>(), new SitePath(id, "index.html")));
         Assert.Equal("<p>a</p>\n<p>b</p>", await File.ReadAllTextAsync(open.FullPath));
         // a picture is not edited as text
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, "logo.png", new MemoryStream([1, 2, 3]), 3)));
         Assert.Equal(HttpStatusCode.BadRequest, (await Page($"/sites/{id:D}/edit?path=logo.png")).StatusCode);
         // rename, move, new file, delete a file
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{id:D}/move?path=logo.png", ("to", "img/logo.png"))).StatusCode);
@@ -278,7 +278,7 @@ public sealed partial class PipelineTests
         await Settings("", "");
         var id = await MakeSite("nodomain", "<p>x</p>");
         Refused(await Run(Svc<PublishSite>(), id), "domain_none");
-        Assert.Equal("draft", Ok(await Run(Svc<ReadSite>(), id)).State);
+        Assert.Equal("draft", Ok(await Run(Svc<ReadSiteRow>(), id)).State);
         var html = await Text(await Page($"/sites/{id:D}"));
         Assert.DoesNotContain("value=\"publish\"", html);
         Assert.DoesNotContain("by hand", html);
@@ -345,18 +345,19 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
-    public async Task The_delete_dialog_names_its_purpose_so_one_press_with_the_form_token_deletes_and_a_post_without_it_does_not()
+    public async Task One_press_on_the_delete_question_with_the_form_token_deletes_and_a_post_without_it_does_not()
     {
         var id = await MakeSite("gone", "<p>x</p>");
         var url = $"/sites/{id:D}/delete";
         var html = await Text(await Page(url));
-        Assert.Contains("name=\"_confirms\" value=\"sites.delete\"", html);
+        Assert.Contains("30 days", html);
+        Assert.DoesNotContain("_confirms", html);                         // no step-up any more: the question is enough
         var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
         Assert.NotEmpty(token);
 
         HttpRequestMessage Press(bool withToken)
         {
-            var fields = new List<KeyValuePair<string, string>> { new("_confirms", "sites.delete") };
+            var fields = new List<KeyValuePair<string, string>>();
             if (withToken) fields.Add(new("_token", token));
             var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields) };
             req.Headers.Add("Cookie", SessionCookie);
@@ -367,26 +368,20 @@ public sealed partial class PipelineTests
 
         // without the form token nothing is deleted
         Assert.Equal(HttpStatusCode.Forbidden, (await _kit.Client.SendAsync(Press(false))).StatusCode);
-        Ok(await Run(Svc<ReadSite>(), id));
+        Ok(await Run(Svc<ReadSiteRow>(), id));
 
-        // one press with the token deletes, no confirm page
         var done = await _kit.Client.SendAsync(Press(true));
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
         Assert.Equal("/", done.Headers.Location!.OriginalString);
-        Assert.False((await Run(Svc<ReadSite>(), id)).Ok);
+        Assert.False((await Run(Svc<ReadSiteRow>(), id)).Ok);
     }
 
     [Fact]
-    public async Task Deleting_a_site_asks_really_first_and_the_site_stays()
+    public async Task The_delete_question_names_the_site_and_another_person_finds_no_site()
     {
         var id = await MakeSite("keep", "<p>x</p>");
-        var asked = await PostForm($"/sites/{id:D}/delete");
-        // no press: the same page answers "Really?" (decision 762) with the purpose, and nothing is deleted
-        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
-        Assert.Contains("value=\"sites.delete\"", await asked.Content.ReadAsStringAsync());
-        Ok(await Run(Svc<ReadSite>(), id));
-        // the question page names the site
         Assert.Contains("keep", await Text(await Page($"/sites/{id:D}/delete")));
+        Ok(await Run(Svc<ReadSiteRow>(), id));
         // another person's site is not found
         var (_, other) = await _kit.AddPersonAsync("other", "admin");
         var req = new HttpRequestMessage(HttpMethod.Get, $"/sites/{id:D}");

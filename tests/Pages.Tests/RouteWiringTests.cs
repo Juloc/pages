@@ -80,7 +80,7 @@ public sealed partial class PipelineTests
         await Pump();
         Assert.True(_proxy.Routes.ContainsKey("blog.example.com"));
 
-        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(blog, "journal", null)));
+        Ok(await Run(Svc<RenameSite>(), new RenameRequest(blog, "journal")));
         Assert.Equal(["blog.example.com"], await Removals());
         Assert.Equal("asked", (await RouteOf(blog)).State);
         await Pump();                                                                  // the removal first, then the new ask
@@ -100,7 +100,7 @@ public sealed partial class PipelineTests
         await Pump();
         Assert.Empty(await Removals());
         Assert.Equal("removing", _proxy.Routes["journal.example.com"].State);
-        Ok(await Run(Svc<ReadSite>(), other));
+        Ok(await Run(Svc<ReadSiteRow>(), other));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed partial class PipelineTests
         Assert.False((await RouteOf(blog)).Automatic);
         await Pump();
         Assert.Empty(_proxy.Requests);
-        Refused(await Run(Svc<AskRoute>(), blog), "proxy.not_configured");            // no client: nothing to ask
+        Refused(await Run(Svc<AskRouteAgain>(), blog), "proxy.not_configured");            // no client: nothing to ask
 
         await SetUpProxy(enabled: true, domain: "localhost:8081");
         var local = await MakeSite("local", "<p>z</p>");
@@ -136,7 +136,7 @@ public sealed partial class PipelineTests
         _proxy.Refuse.Clear();
         await Pump(poll: true);
         Assert.Equal(1, _proxy.Count("PUT"));                                          // nobody asks by itself
-        Assert.Equal("asked", Ok(await Run(Svc<AskRoute>(), blog)).State);
+        Assert.Equal("asked", Ok(await Run(Svc<AskRouteAgain>(), blog)).State);
         await Pump();
         Assert.Equal(2, _proxy.Count("PUT"));
         Assert.True(_proxy.Routes.ContainsKey("blog.example.com"));

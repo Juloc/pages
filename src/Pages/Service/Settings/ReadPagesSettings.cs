@@ -8,7 +8,7 @@ using Pages.Sites;
 namespace Pages.Settings;
 
 /// <summary>The three settings of the sites: domain, preview host and sites target.</summary>
-[NoTool("a page's own service; settings are the owner's")]
+[NoTool("a page's own step: read_settings answers it")]
 public sealed class ReadPagesSettings(PagesSettingsStore store) : Service<None, PagesSettings>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SettingsWrite);

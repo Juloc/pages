@@ -61,7 +61,7 @@ public sealed class SiteDirectory(SitesDb sitesDb, TimeProvider? timeProvider = 
         if (_sites.TryGet(host, out var hit)) return hit;
         var version = _version;
         var site = await sitesDb.Data.FirstAsync(
-            "select id, name, external, fallback_index from sites where name = $1 and state = 'published'", r => new ServedSite(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetBoolean(3)), ct, name);
+            "select id, name, external, fallback_index from sites where name = $1 and state = 'published' and deleted_at is null", r => new ServedSite(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetBoolean(3)), ct, name);
         if (version == _version) _sites.Put(host, site, miss: site is null);
         return site;
     }
@@ -74,7 +74,7 @@ public sealed class SiteDirectory(SitesDb sitesDb, TimeProvider? timeProvider = 
         if (host.Length > 253 || NameOf(host, config.Domain) is not { } name) return false;
         if (_appHosts.TryGet(host, out var known)) return known;
         var version = _version;
-        var exists = await sitesDb.Data.ScalarAsync<bool>("select exists (select 1 from sites where name = $1)", ct, name);
+        var exists = await sitesDb.Data.ScalarAsync<bool>("select exists (select 1 from sites where name = $1 and deleted_at is null)", ct, name);
         if (version == _version) _appHosts.Put(host, exists, miss: !exists);
         return exists;
     }

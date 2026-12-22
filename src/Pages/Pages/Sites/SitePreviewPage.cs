@@ -13,7 +13,7 @@ public sealed class SitePreviewPage(CreatePreviewLink link) : Page
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(link, new PreviewAsk(c.RouteGuid("id") ?? Guid.Empty, c.Request.Scheme));
+        var result = await c.Run(link, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) return PageResult.Fail(result.Error!);
         var to = new Uri(result.Value.Url);
         return PageResult.RedirectOut(to, to.Host);

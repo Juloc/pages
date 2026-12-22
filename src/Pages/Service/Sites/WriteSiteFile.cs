@@ -6,20 +6,17 @@ using Pages.Serving;
 
 namespace Pages.Sites;
 
-/// <summary>Writes one file of a site from a stream, within the limits (50 MB a file, 200 MB and 2000 files a site). The path is untrusted: <see cref="SitePaths.Normalize"/> refuses <c>..</c>, a leading <c>/</c>, dot-files and the rest.</summary>
-[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
-public sealed class WriteSiteFile(SiteStore store, SiteFileStore files) : Service<SiteFileWrite, SiteFile>
+/// <summary>
+/// The tool <c>write_site_file</c>: writes one text file of a site, new or changed, and keeps all others. The one change is one state, named in <c>id</c>, which <c>undo_site_change</c> takes back; so it is routine (see <see cref="ReplaceSiteFiles"/>).
+/// </summary>
+[Tool(Main = true)]
+public sealed class WriteSiteFile(SiteStore store, SiteFileStore files) : Service<TextFileWrite, FilesWritten>
 {
-    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite);
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange) };
 
-    protected override Error? Validate(SiteFileWrite input) => SitePaths.Normalize(input.Path) is null ? ReadSiteFile.PathInvalid : null;
-
-    protected override async ValueTask<Result<SiteFile>> Run(Call<SiteFileWrite> c)
+    protected override async ValueTask<Result<FilesWritten>> Run(Call<TextFileWrite> c)
     {
-        var clean = SitePaths.Normalize(c.In.Path)!;
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
-        var written = await files.WriteAsync(c.UserId, c.In.Id, clean, c.In.Body, c.In.Length, c.In.CreateOnly, c.Ct);
-        if (written.Ok) c.Wrote();
-        return written;
+        return await WriteSiteFiles.AddAsync(files, c.UserId, c.In.Id, [new ReplaceFile(c.In.Path, c.In.Text)], "write_site_file", c.Ct);
     }
 }

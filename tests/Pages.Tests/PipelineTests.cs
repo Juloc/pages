@@ -71,7 +71,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
     private async Task<Guid> MakeSite(string name, string html)
     {
         var site = Ok(await Run(Svc<CreateSite>(), new SiteRequest(name)));
-        Ok(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(site.Id, "index.html", new MemoryStream(Encoding.UTF8.GetBytes(html)), null)));
+        Ok(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(site.Id, "index.html", new MemoryStream(Encoding.UTF8.GetBytes(html)), null)));
         return site.Id;
     }
 
@@ -83,17 +83,17 @@ public sealed partial class PipelineTests : IAsyncLifetime
         await Settings();
         var id = await MakeSite("spa", "<h1>start</h1>");
         await Publish(id);
-        Assert.False(Ok(await Run(Svc<ReadSite>(), id)).FallbackIndex);
+        Assert.False(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/x/y", "spa.example.com", 8081)).StatusCode);
-        Assert.True(Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, null, true))).FallbackIndex);
-        Assert.True(Ok(await Run(Svc<ReadSite>(), id)).FallbackIndex);
+        Assert.True(Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, true))).FallbackIndex);
+        Assert.True(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
         var served = await Http("/x/y", "spa.example.com", 8081);
         Assert.Equal(HttpStatusCode.OK, served.StatusCode);
         Assert.Equal("<h1>start</h1>", await Text(served));
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/.hidden", "spa.example.com", 8081)).StatusCode);
         // another field in an update leaves the switch alone
-        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, true)));
-        Assert.True(Ok(await Run(Svc<ReadSite>(), id)).FallbackIndex);
+        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, true)));
+        Assert.True(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
     }
 
     [Fact]
@@ -101,8 +101,8 @@ public sealed partial class PipelineTests : IAsyncLifetime
     {
         await Settings();
         var id = await MakeSite("old-name", "<h1>x</h1>");
-        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, "new-name", null)));
-        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, null, true)));
+        Ok(await Run(Svc<RenameSite>(), new RenameRequest(id, "new-name")));
+        Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, true)));
         await using var db = await Db();
         await using var cmd = db.CreateCommand("select event, detail from account_audit where event in ('site.rename', 'site.update') order by id");
         await using var r = await cmd.ExecuteReaderAsync();
@@ -154,7 +154,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
 
         // the preview: no cookie, no draft; the link once; then the draft at the root, only on the preview host
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/", "preview.example.com", 8081)).StatusCode);
-        var link = Ok(await Run(Svc<CreatePreviewLink>(), new PreviewAsk(secret, "http")));
+        var link = Ok(await Run(Svc<CreatePreviewLink>(), secret));
         var url = new Uri(link.Url);
         Assert.Equal("preview.example.com", url.Host);
         var redeem = await Http(url.AbsolutePath, url.Host, 8081);
@@ -192,12 +192,12 @@ public sealed partial class PipelineTests : IAsyncLifetime
         var id = await MakeSite("probe", "<p>x</p>");
         // dot-files and ways out are refused before anything is asked of the database: a relative way out, an absolute path, a backslash
         foreach (var bad in new[] { ".env", "a/.git/x", "../x", "/etc/x", "a\\b", "a/../../x" })
-            Refused(await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, bad, new MemoryStream([1]), 1)), "path_invalid");
+            Refused(await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, bad, new MemoryStream([1]), 1)), "path_invalid");
         Refused(await Run(Svc<ReadSiteFile>(), new SitePath(id, "../x")), "path_invalid");
         Refused(await Run(Svc<DeleteSiteFile>(), new SitePath(id, "/etc/x")), "path_invalid");
         Refused(await Run(Svc<MoveSiteFile>(), new MoveRequest(id, "index.html", "../x")), "path_invalid");
         // a file of 51 MB is refused by its declared size, before it is read
-        var big = await Run(Svc<WriteSiteFile>(), new SiteFileWrite(id, "big.bin", new MemoryStream(new byte[51 * 1024 * 1024]), 51L * 1024 * 1024));
+        var big = await Run(Svc<SaveSiteFile>(), new SiteFileWrite(id, "big.bin", new MemoryStream(new byte[51 * 1024 * 1024]), 51L * 1024 * 1024));
         Refused(big, "file_too_large");
         Assert.DoesNotContain(Ok(await Run(Svc<ReadSiteFiles>(), id)), f => f.Path == "big.bin");
         // everything needs a session and the permission of its kind
@@ -209,11 +209,10 @@ public sealed partial class PipelineTests : IAsyncLifetime
         // another person's site is not found (DATA-03): the owner scope holds in every statement
         var other = Guid.NewGuid();
         Assert.Null(await Svc<SiteStore>().FindAsync(other, id));
-        // a delete of a site needs a fresh proof, and with it the site is gone
-        Refused(await Run(Svc<DeleteSite>(), id, confirmed: false), "stepup.needed");
-        Ok(await Run(Svc<ReadSite>(), id));
+        // a deleted site is gone for every read (it lies in the bin, see PipelineTests.AiTools.cs)
+        Ok(await Run(Svc<ReadSiteRow>(), id));
         Ok(await Run(Svc<DeleteSite>(), id));
-        Refused(await Run(Svc<ReadSite>(), id), "not_found");
+        Refused(await Run(Svc<ReadSiteRow>(), id), "not_found");
         // a file read back is opened for a download: the service gives the path, the page sends it as an attachment
         var kept = await MakeSite("kept", "<p>y</p>");
         var open = Ok(await Run(Svc<ReadSiteFile>(), new SitePath(kept, "index.html")));

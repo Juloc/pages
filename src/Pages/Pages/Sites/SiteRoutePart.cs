@@ -8,7 +8,7 @@ namespace Pages.Sites;
 /// </summary>
 [Part("/sites/{id:guid}/route", PagesHost.Perm.SitesRead)]
 [Budget(Calls = 2, Trips = 7)]     // ReadRoute is an Execute service around the old stores (they keep their own connection), so the trips are the stores' own, see docs/DECISIONS.md
-public sealed class SiteRoutePart(ReadSite readSite, ReadRoute readRoute) : Part
+public sealed class SiteRoutePart(ReadSiteRow readSite, ReadRoute readRoute) : Part
 {
     private Site _site = default!;
     private RouteInfo _route = default!;

@@ -8,7 +8,7 @@ using Pages.Sites;
 namespace Pages.Settings;
 
 /// <summary>The address and the switch of the proxy client. The key is another service (<see cref="ChangeProxyKey"/>, a step-up); this one keeps the saved key while the address stays on the same server (scheme, host, port) and drops it, with the switch, when the server changes: the key is only sent where it was given. It cannot be switched on without an address and a key.</summary>
-[NoTool("a page's own service; settings are the owner's")]
+[NoTool("where the key is sent stays with the person")]
 public sealed class UpdateProxySettings(ProxySettingsStore settings, ProxyStatus status, RouteSignal signal, AuditStore audit, TimeProvider clock) : Service<ProxySettingsRequest, ProxySettingsDto>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SettingsWrite);

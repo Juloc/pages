@@ -7,7 +7,7 @@ using Pages.Serving;
 namespace Pages.Sites;
 
 /// <summary>The route of a site: what the proxy last said, or (without the client) what the person does by hand.</summary>
-[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
+[NoTool("a page's own step: read_site carries the route")]
 public sealed class ReadRoute(RouteViews views) : Service<Guid, RouteInfo>
 {
     public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesRead);

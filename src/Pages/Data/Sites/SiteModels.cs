@@ -6,14 +6,30 @@ namespace Pages.Sites;
 public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 /// <summary>The list of sites: the cursor of the previous page (null for the first) and how many rows.</summary>
 public sealed record SitesQuery(string? After = null, int Limit = 30);
+/// <summary>A site with its address (the tool <c>read_site</c>).</summary>
+public sealed record SiteDetail(Site Site, RouteInfo Route);
 public sealed record SiteRequest(string? Name, string? Language = null);
-public sealed record SiteUpdate(Guid Id, string? Name, bool? External, bool? FallbackIndex = null);
+public sealed record SiteUpdate(Guid Id, bool? External, bool? FallbackIndex = null);
+public sealed record RenameRequest(Guid Id, string Name);
+/// <summary>What a rename did: the name now and the one before (renaming back to it undoes it), the state and the state of the route.</summary>
+public sealed record RenamedSite(Guid Id, string Name, string PreviousName, string State, string RouteState);
+/// <summary>The switch "may load from other servers" of one site.</summary>
+public sealed record ExternalSwitch(Guid Id, bool External);
 public sealed record PreviewLink(string Url);
-public sealed record PreviewAsk(Guid Id, string Scheme);
 public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
+/// <summary>The settings before and after a change of them.</summary>
+public sealed record SettingsChange(PagesSettings Previous, PagesSettings Current);
+/// <summary>What the tool <c>read_settings</c> answers: the settings of the sites and whether the proxy app is set up and on (never its key).</summary>
+public sealed record SettingsView(string Domain, string PreviewHost, string SitesTarget, bool CaddyConnected);
 public sealed record MoveRequest(Guid Id, string? From, string? To);
 public sealed record SitePath(Guid Id, string? Path);
 public sealed record SiteFileWrite(Guid Id, string? Path, Stream Body, long? Length, bool CreateOnly = false);
+/// <summary>One text file to write (the tool <c>write_site_file</c>).</summary>
+public sealed record TextFileWrite(Guid Id, string Path, string Text);
+/// <summary>What a write of files did: files written, their bytes, and the id of the state it saved (null when the files stayed as they were); <c>undo_site_change</c> takes this id.</summary>
+public sealed record FilesWritten(int Written, long Bytes, Guid? Id = null);
+/// <summary>What a move or a delete of files did: the id of the state it saved.</summary>
+public sealed record FileChange(Guid? Id);
 public sealed record SiteText(string Path, string Text);
 public sealed record SiteFileOpen(string FullPath, SiteFile File);
 
@@ -47,5 +63,14 @@ public sealed record UploadOutcome(int Done, int Replaced, string? StoppedAt, Er
 public sealed record ReplaceFile(string Path, string? Text = null, string? Base64 = null);
 /// <summary>All files of one site replaced at once: the site and the complete new set of files.</summary>
 public sealed record ReplaceFiles(Guid Id, IReadOnlyList<ReplaceFile> Files);
-/// <summary>What a replace did: files written, old files removed, bytes of the new set.</summary>
-public sealed record ReplaceOutcome(int Written, int Removed, long Bytes);
+/// <summary>What a replace did: files written, old files removed, bytes of the new set, and the id of the state it saved (null when the files stayed as they were); <c>undo_site_change</c> takes this id.</summary>
+public sealed record ReplaceOutcome(int Written, int Removed, long Bytes, Guid? Id = null);
+
+/// <summary>One saved state of a site (<c>read_site_versions</c>): when, by which way (<c>page</c>, a tool name, <c>initial</c> for the first state of a site, <c>outside</c> for a change nobody recorded), how many files were added, changed and removed against the state before, and how many files it holds.</summary>
+public sealed record SiteState(Guid Id, DateTimeOffset At, string Via, int Added, int Changed, int Removed, int Files);
+/// <summary>What one state changed against the one before it (<c>read_site_change</c>): the paths, and for a text file of at most 200 KB that changed, no line difference yet (the base has no text diff).</summary>
+public sealed record SiteChange(Guid Id, DateTimeOffset At, string Via, IReadOnlyList<string> Added, IReadOnlyList<string> Changed, IReadOnlyList<string> Removed);
+/// <summary>The site and the state to bring back (<c>restore_site_version</c>).</summary>
+public sealed record RestoreVersion(Guid Id, Guid StateId);
+/// <summary>What a change that brings a site back did: the id of the new state (null when the files were already so) and how many files were added, changed and removed.</summary>
+public sealed record BackOutcome(Guid? Id, int Added, int Changed, int Removed);
