@@ -3,8 +3,8 @@ using Pages.Sites;
 
 namespace Pages.Proxy;
 
-/// <summary>The one background job: steps the engine and sleeps for as long as it says, or until somebody wakes it (publish, take back, rename, delete, settings).</summary>
-public sealed class RouteJob(RouteEngine engine, RouteSignal signal, RouteStore routes, LiveHub live, ILogger<RouteJob> log) : BackgroundService
+/// <summary>The one background job: steps the engine sends the notices that are due, and sleeps for as long as they say, or until somebody wakes it (publish, take back, rename, delete, settings).</summary>
+public sealed class RouteJob(RouteEngine engine, RouteSignal signal, RouteStore routes, RouteNotices notices, LiveHub live, ILogger<RouteJob> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -12,7 +12,12 @@ public sealed class RouteJob(RouteEngine engine, RouteSignal signal, RouteStore 
         while (!stop.IsCancellationRequested)
         {
             TimeSpan delay;
-            try { delay = await engine.StepAsync(stop); }
+            try
+            {
+                delay = await engine.StepAsync(stop);
+                var certificate = await notices.SendAsync(stop);      // after the step: its writes are committed, and a certificate becomes due while nothing else happens
+                if (certificate < delay) delay = certificate;
+            }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             catch (Exception e)
             {

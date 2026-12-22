@@ -75,6 +75,7 @@ public static class PagesHost
         builder.Services.AddSingleton<RouteSignal>();
         builder.Services.AddProxyClient();
         builder.Services.AddSingleton<RouteEngine>();
+        builder.Services.AddSingleton<RouteNotices>();
         builder.Services.AddHostedService<RouteJob>();
         builder.Services.AddHostedService<SiteBinWorker>();
         builder.Services.AddSingleton<PagesSettingsStore>();

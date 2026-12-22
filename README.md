@@ -12,6 +12,7 @@ Pages keeps small static websites: give a site a name, put its files in, look at
 - **Drafts stay private.** A draft is seen by you alone, through a preview link that works once and for a short time.
 - **Share and finish.** A published site shows its address as a QR code, and a file `404.html` becomes your own page for wrong addresses.
 - **Publishing makes the address.** With the family's proxy app connected, publishing asks it for the address and the certificate, and taking a site back removes them. You see the state of the address while it is made.
+- **It tells you.** A notice when an address is refused or a certificate has been missing for an hour.
 - **A widget for the desk.** How many sites are online and whether one has a problem, or the three changed last, on the desk of the family's hub.
 - **Safe by default.** Every site has its own address and strict security headers, no directory listings and no hidden files. A site can never reach the app itself or another site.
 - **Works on its own.** One container and its database; signing in through the hub of the family is optional. It speaks German and English and follows your light or dark setting.

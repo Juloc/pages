@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Base.Data;
 using Base.Web.Settings;
@@ -11,6 +12,9 @@ public sealed record RouteRow(string State, string Want, string? Reason, DateTim
 
 public sealed record SiteRef(Guid Id, string Name);
 
+/// <summary>A route that has just turned into "refused" for a cause that is not the owner's own act: the owner is to be told.</summary>
+public sealed record RefusedRoute(Guid Person, Guid SiteId, string Name, string Reason);
+
 /// <summary>The route columns of the sites in the database. Every statement that changes a site's route names the site; the reconciler's own statements never touch anything else.</summary>
 public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IRouteStore
 {
@@ -19,7 +23,26 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
     /// <summary>How many times the route job wrote a state of a route (the job tells the live regions of the pages when this moved).</summary>
     public long Changes => Interlocked.Read(ref _changes);
 
+    /// <summary>The routes that turned "refused" since <see cref="RouteNotices"/> last looked. The turn is read from the stored state, so it happens once, also across restarts.</summary>
+    public ConcurrentQueue<RefusedRoute> Refused { get; } = new();
+
     private async Task Mark(Task write) { await write; Interlocked.Increment(ref _changes); }
+
+    private sealed record Before(string State, Guid Person);
+
+    /// <summary>
+    /// Writes the state of a route with <paramref name="sql"/>, which returns the state before and the owner, and queues the notice when the state turns "refused". "removed_by_owner" is the person's own act at the proxy.
+    /// </summary>
+    private async Task Write(Guid siteId, string name, string state, string? reason, string sql, CancellationToken ct, params object?[] args)
+    {
+        var before = await db.FirstAsync(sql, r => new Before(r.GetString(0), r.GetGuid(1)), ct, args);
+        Interlocked.Increment(ref _changes);
+        if (before is not null && state == "refused" && before.State != "refused" && reason != "removed_by_owner")
+            Refused.Enqueue(new(before.Person, siteId, name, reason ?? ""));
+    }
+
+    // the row is locked and read first, so the answer says what the state was before this write
+    private static string Was(int name) => $"with old as (select id, route_state as was from sites where id = $1 and name = ${name} and route_want = 'present' for update) ";
 
     public async Task<string?> DomainAsync(CancellationToken ct)
     {
@@ -53,15 +76,21 @@ public sealed class RouteStore(NpgsqlDataSource db, SettingsStore settings) : IR
         await db.QueryAsync("select id, name, route_want, route_state, route_since from sites where route_want <> 'none' or route_state = 'removing'",
             r => new TrackedSite(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.Time(4)), ct);
 
-    public Task SetAnswerAsync(Guid siteId, string name, ProxyRoute route, DateTimeOffset now, CancellationToken ct) =>
-        Mark(db.ExecAsync("update sites set route_state = $2, route_note = $3, route_since = $4, route_checked_at = $5, route_cert_until = $6, " +
+    public Task SetAnswerAsync(Guid siteId, string name, ProxyRoute route, DateTimeOffset now, CancellationToken ct)
+    {
+        var state = KnownState(route.State);
+        return Write(siteId, name, state, route.Reason,
+            Was(7) + "update sites set route_state = $2, route_note = $3, route_since = $4, route_checked_at = $5, route_cert_until = $6, " +
             // the wait for the certificate starts when the route turns into cert_pending and goes on while it stays so
-            "route_cert_since = case when $2 <> 'cert_pending' then null when route_state = 'cert_pending' then coalesce(route_cert_since, $5) else $5 end, " +
-            "route_cert_told = $2 = 'cert_pending' and route_state = 'cert_pending' and route_cert_told where id = $1 and name = $7 and route_want = 'present'", ct,
-            siteId, KnownState(route.State), route.Reason, route.Since ?? now, now, route.Certificate is { State: "valid" } c ? c.NotAfter : null, name));
+            "route_cert_since = case when $2 <> 'cert_pending' then null when old.was = 'cert_pending' then coalesce(route_cert_since, $5) else $5 end, " +
+            "route_cert_told = $2 = 'cert_pending' and old.was = 'cert_pending' and route_cert_told from old where sites.id = old.id returning old.was, sites.user_id",
+            ct, siteId, state, route.Reason, route.Since ?? now, now, route.Certificate is { State: "valid" } c ? c.NotAfter : null, name);
+    }
 
     public Task SetRefusedAsync(Guid siteId, string name, string reason, DateTimeOffset now, CancellationToken ct) =>
-        Mark(db.ExecAsync("update sites set route_state = 'refused', route_note = $2, route_since = $3, route_checked_at = $3, route_cert_until = null where id = $1 and name = $4 and route_want = 'present'", ct, siteId, reason, now, name));
+        Write(siteId, name, "refused", reason,
+            Was(4) + "update sites set route_state = 'refused', route_note = $2, route_since = $3, route_checked_at = $3, route_cert_until = null from old where sites.id = old.id returning old.was, sites.user_id",
+            ct, siteId, reason, now, name);
 
     public Task SetRemovingAsync(Guid siteId, DateTimeOffset now, CancellationToken ct) =>
         Mark(db.ExecAsync("update sites set route_state = 'removing', route_note = null, route_checked_at = $2, route_cert_until = null where id = $1 and route_want = 'absent'", ct, siteId, now));

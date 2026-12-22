@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.1)
 
+- New: Pages tells you in the bell (and on your phone, where you switched that on) when the address of one of your sites is refused, or when its certificate has been missing for an hour. A tap opens the tab Address of the site.
 - New: a widget "Seiten" for the desk of JulOS: small, the number of sites online and how many have a problem; wide, the three sites changed last with their state. A click opens Pages or the site.
 - New: a site can have its own page for wrong addresses: upload a file named `404.html`. The tab Address says whether there is one.
 - New: the tab Address of a published site shows its address as a QR code.

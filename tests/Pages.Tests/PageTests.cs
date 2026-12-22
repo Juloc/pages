@@ -406,7 +406,7 @@ public sealed partial class PipelineTests
 
         // the job writes a state of the route: the open pages are told (a region event on the topic of the stream)
         using var listening = Svc<LiveHub>().Subscribe(RouteLive.Topic);
-        using var job = new RouteJob(Svc<RouteEngine>(), Svc<RouteSignal>(), Svc<RouteStore>(), Svc<LiveHub>(), NullLogger<RouteJob>.Instance);
+        using var job = new RouteJob(Svc<RouteEngine>(), Svc<RouteSignal>(), Svc<RouteStore>(), Svc<RouteNotices>(), Svc<LiveHub>(), NullLogger<RouteJob>.Instance);
         await job.StartAsync(CancellationToken.None);
         try
         {

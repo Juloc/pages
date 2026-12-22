@@ -15,7 +15,7 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step
 
-**2026-12-22 (branch `feat/widget-and-notices`):** widget "Seiten" (`/widgets/sites`, 1x1 and 2x1, one statement; migration 008 keeps since when a certificate is pending). Not merged, not live, not seen inside a JulOS desk.
+**2026-12-22 (branch `feat/widget-and-notices`):** widget "Seiten" (`/widgets/sites`, 1x1 and 2x1, one statement; migration 008 keeps since when a certificate is pending) and notices (`RouteNotices`: address refused, certificate missing for 1 hour; once per event). Base has no switch per kind of notice, so a person cannot turn these off. Not merged, not live, not seen inside a JulOS desk.
 
 **2026-12-22 (branch `feat/qr-and-404`):** a site's own `404.html` (status 404, sites port and preview); the tab Address says whether there is one and shows base's QR code of a published address (`PanelRow`); `read_site` answers `ownNotFoundPage`. Looked at with `walk-gh` at 375 and 1440, light and dark. Not merged, not live.
 
