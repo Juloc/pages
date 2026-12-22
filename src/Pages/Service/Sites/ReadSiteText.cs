@@ -6,16 +6,16 @@ using Pages.Serving;
 
 namespace Pages.Sites;
 
-/// <summary>The text of one file of a site for the editor: only a text file up to <see cref="MaxBytes"/> (anything else is "not editable"). The file is read as UTF-8; the editor never shows it as a page.</summary>
-[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
+/// <summary>
+/// The tool <c>read_site_text</c>: the text of one text file of a site, at most <see cref="MaxBytes"/> (the editor's own read, <see cref="ReadEditorText"/>, has a larger limit).
+/// Transient: the text is for the moment, a client does not keep it. The door cuts a long answer and takes out what looks like a secret; the tool's description says so.
+/// </summary>
+[Tool]
 public sealed class ReadSiteText(SiteStore store, SiteFileStore files) : Service<SitePath, SiteText>
 {
-    public const long MaxBytes = 2L * 1024 * 1024;
+    public const long MaxBytes = 200_000;
 
-    /// <summary>The one rule for "the editor is offered": a text type up to <see cref="MaxBytes"/> (review U-16). The site page and this service both ask it.</summary>
-    public static bool Offers(string contentType, long bytes) => bytes <= MaxBytes && ContentTypes.IsText(contentType);
-
-    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesRead);
+    public override ServiceInfo Info => new(Op.Read, PagesHost.Perm.SitesRead) { Transient = true };
 
     protected override Error? Validate(SitePath input) => SitePaths.Normalize(input.Path) is null ? ReadSiteFile.PathInvalid : null;
 
@@ -24,7 +24,7 @@ public sealed class ReadSiteText(SiteStore store, SiteFileStore files) : Service
         var clean = SitePaths.Normalize(c.In.Path)!;
         if (await store.FindAsync(c.UserId, c.In.Id, c.Ct) is null) return Error.NotFound();
         if (await files.OpenAsync(c.UserId, c.In.Id, clean, c.Ct) is not { } open) return Error.NotFound();
-        if (!Offers(ContentTypes.For(clean), open.File.Bytes)) return Error.Invalid("not_editable", "This file cannot be edited here.");
+        if (!ContentTypes.IsText(open.File.Type) || open.File.Bytes > MaxBytes) return Error.Invalid("not_readable_text", "Only a text file of at most 200 KB can be read.");
         return new SiteText(clean, await File.ReadAllTextAsync(open.FullPath, c.Ct));
     }
 }

@@ -10,7 +10,7 @@ namespace Pages.Sites;
 /// </summary>
 [Page("/sites/{id:guid}", PagesHost.Perm.SitesRead, MaxBody = 4096)]
 [Budget(Calls = 3, Trips = 9)]     // ReadSiteFiles and ReadRoute run the stores of 0.x with their own connections (fconns); every store call is one trip
-public sealed partial class SitePage(ReadSite readSite, ReadSiteFiles readFiles, ReadRoute readRoute, PublishSite publish, UnpublishSite unpublish, AskRoute ask, CheckRoute check, UpdateSite update) : Page
+public sealed partial class SitePage(ReadSiteRow readSite, ReadSiteFiles readFiles, ReadRoute readRoute, PublishSite publish, UnpublishSite unpublish, AskRoute ask, CheckRoute check, UpdateSite update) : Page
 {
     /// <summary>How many files one page of the table shows; a site holds at most 2000.</summary>
     public const int FilesPerPage = 40;

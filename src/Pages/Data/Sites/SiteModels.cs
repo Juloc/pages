@@ -6,11 +6,15 @@ namespace Pages.Sites;
 public sealed record Site(Guid Id, string Name, string State, bool External, bool FallbackIndex, string RouteState, string? RouteNote, long Bytes, int Files, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 /// <summary>The list of sites: the cursor of the previous page (null for the first) and how many rows.</summary>
 public sealed record SitesQuery(string? After = null, int Limit = 30);
+/// <summary>A site with its address (the tool <c>read_site</c>).</summary>
+public sealed record SiteDetail(Site Site, RouteInfo Route);
 public sealed record SiteRequest(string? Name, string? Language = null);
 public sealed record SiteUpdate(Guid Id, string? Name, bool? External, bool? FallbackIndex = null);
 public sealed record PreviewLink(string Url);
 public sealed record PreviewAsk(Guid Id, string Scheme);
 public sealed record PagesSettings(string? Domain, string? PreviewHost, string? SitesTarget = null);
+/// <summary>What the tool <c>read_settings</c> answers: the settings of the sites and whether the proxy app is set up and on (never its key).</summary>
+public sealed record SettingsView(string Domain, string PreviewHost, string SitesTarget, bool CaddyConnected);
 public sealed record MoveRequest(Guid Id, string? From, string? To);
 public sealed record SitePath(Guid Id, string? Path);
 public sealed record SiteFileWrite(Guid Id, string? Path, Stream Body, long? Length, bool CreateOnly = false);

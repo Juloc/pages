@@ -60,6 +60,12 @@ Every change of a site's files saves a **state**: the whole list `path -> SHA-25
 - **Retention** (`SiteVersionStore.PruneAsync`, after every booking and for every site at start): the newest 20 states of a site and every state younger than 30 days are kept; older ones go with the contents no state uses any more. A running change pins the contents it saved until its state is booked, and a clean-up takes turns with the saving (`Gate`), so a content a state is about to need is never removed. At start `SweepAsync` also removes contents no state uses that are older than an hour. `SiteStore.DeleteAsync` removes the contents the deleted site's states used (unless another state uses them).
 - **Not yet:** the page (tab "Stände"), the line difference of a text file (the base has no text diff; `read_site_change` names the files only).
 
+## Tools for an AI (the base's door)
+
+Everything the person can do with their sites is a tool of the base's door (`POST /api/mcp/v1`, TOOL-01 to TOOL-06); a tool is the service a page uses, or a service of its own where the page's one does not fit. A tool acts as one person, and every statement names that person (another's site is `not_found`).
+
+- **Reads:** `read_sites`, `read_site` (the site with its route), `read_site_files`, `read_site_text` (a text file of at most 200 KB, transient; the door cuts an answer over 32 000 characters and removes what looks like a secret), `read_site_versions`, `read_site_change`, `read_settings` (never the proxy key, only whether Caddy is connected).
+
 ## Upload and path safety
 
 - Normalise every path: split on `/`, refuse empty, `.`, `..`, absolute, backslash, NUL, control characters, a leading dot segment (**no dot-files**), names over 255 bytes or paths over 1024.

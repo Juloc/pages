@@ -7,7 +7,7 @@ namespace Pages.Sites;
 /// The page takes a body of 3 MB (the file's 2 MB, the form's own fields, the encoding of the text).
 /// </summary>
 [Page("/sites/{id:guid}/edit", PagesHost.Perm.SitesWrite, MaxBody = 3 * 1024 * 1024)]
-public sealed class SiteEditPage(ReadSiteText read, WriteSiteFile write) : Page
+public sealed class SiteEditPage(ReadEditorText read, WriteSiteFile write) : Page
 {
     private string _path = "";
     private string _text = "";
@@ -41,7 +41,7 @@ public sealed class SiteEditPage(ReadSiteText read, WriteSiteFile write) : Page
         // the heading names the file in every size: "index.html bearbeiten" (P-08)
         page.Add(new El(Tag.H2, new Say("files.edit_title", ("path", _path))));
         page.Add(new Form(address + "/edit?path=" + Uri.EscapeDataString(_path) + SiteBack.Extra(_after),
-            new FormControl("text", "files.field.text", Form, ControlKind.Multiline, maxLength: (int)ReadSiteText.MaxBytes, start: _text).LabelHidden("files.editor_empty").Raw(),
+            new FormControl("text", "files.field.text", Form, ControlKind.Multiline, maxLength: (int)ReadEditorText.MaxBytes, start: _text).LabelHidden("files.editor_empty").Raw(),
             new El(Tag.Div,
                 new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X },
                 new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = id });

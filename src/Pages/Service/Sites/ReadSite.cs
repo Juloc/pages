@@ -6,15 +6,16 @@ using Pages.Serving;
 
 namespace Pages.Sites;
 
-/// <summary>One site of the person, or not found.</summary>
-[NoTool("a page's own step: it stays a button of the page, a model has the three site tools only")]
-public sealed class ReadSite : Service<Guid, Site>
+/// <summary>The tool <c>read_site</c>: one site of the person with its address (the route: the host name, whether the proxy app makes it, and what it last said).</summary>
+[Tool(Main = true)]
+public sealed class ReadSite(SiteStore store, RouteViews views) : Service<Guid, SiteDetail>
 {
     public override ServiceInfo Info => new(Op.Read, PagesHost.Perm.SitesRead);
 
-    protected override async ValueTask<Result<Site>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<SiteDetail>> Run(Call<Guid> c)
     {
-        var rows = await c.Sql.QueryAsync(SiteStore.FindSql, SiteStore.Read, c.Ct, c.UserId, c.In);
-        return rows.Count == 1 ? rows[0] : Error.NotFound();
+        if (await store.FindAsync(c.UserId, c.In, c.Ct) is not { } site) return Error.NotFound();
+        var route = await views.OfAsync(c.UserId, c.In, c.Ct);
+        return route.Ok ? new SiteDetail(site, route.Value) : route.Error!;
     }
 }

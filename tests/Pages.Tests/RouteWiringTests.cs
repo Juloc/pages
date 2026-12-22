@@ -100,7 +100,7 @@ public sealed partial class PipelineTests
         await Pump();
         Assert.Empty(await Removals());
         Assert.Equal("removing", _proxy.Routes["journal.example.com"].State);
-        Ok(await Run(Svc<ReadSite>(), other));
+        Ok(await Run(Svc<ReadSiteRow>(), other));
     }
 
     [Fact]

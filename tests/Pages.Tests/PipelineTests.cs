@@ -83,17 +83,17 @@ public sealed partial class PipelineTests : IAsyncLifetime
         await Settings();
         var id = await MakeSite("spa", "<h1>start</h1>");
         await Publish(id);
-        Assert.False(Ok(await Run(Svc<ReadSite>(), id)).FallbackIndex);
+        Assert.False(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/x/y", "spa.example.com", 8081)).StatusCode);
         Assert.True(Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, null, true))).FallbackIndex);
-        Assert.True(Ok(await Run(Svc<ReadSite>(), id)).FallbackIndex);
+        Assert.True(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
         var served = await Http("/x/y", "spa.example.com", 8081);
         Assert.Equal(HttpStatusCode.OK, served.StatusCode);
         Assert.Equal("<h1>start</h1>", await Text(served));
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/.hidden", "spa.example.com", 8081)).StatusCode);
         // another field in an update leaves the switch alone
         Ok(await Run(Svc<UpdateSite>(), new SiteUpdate(id, null, true)));
-        Assert.True(Ok(await Run(Svc<ReadSite>(), id)).FallbackIndex);
+        Assert.True(Ok(await Run(Svc<ReadSiteRow>(), id)).FallbackIndex);
     }
 
     [Fact]
@@ -211,9 +211,9 @@ public sealed partial class PipelineTests : IAsyncLifetime
         Assert.Null(await Svc<SiteStore>().FindAsync(other, id));
         // a delete of a site needs a fresh proof, and with it the site is gone
         Refused(await Run(Svc<DeleteSite>(), id, confirmed: false), "stepup.needed");
-        Ok(await Run(Svc<ReadSite>(), id));
+        Ok(await Run(Svc<ReadSiteRow>(), id));
         Ok(await Run(Svc<DeleteSite>(), id));
-        Refused(await Run(Svc<ReadSite>(), id), "not_found");
+        Refused(await Run(Svc<ReadSiteRow>(), id), "not_found");
         // a file read back is opened for a download: the service gives the path, the page sends it as an attachment
         var kept = await MakeSite("kept", "<p>y</p>");
         var open = Ok(await Run(Svc<ReadSiteFile>(), new SitePath(kept, "index.html")));

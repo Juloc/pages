@@ -136,7 +136,7 @@ public sealed partial class PipelineTests
         Assert.Equal(12 + 3 + svg.Length, answer.RootElement.GetProperty("bytes").GetInt64());
 
         Assert.Equal(["img/dot.bin", "index.html", "status.svg"], await PathsOf(site));
-        Assert.Equal("published", Ok(await Run(Svc<ReadSite>(), site)).State);
+        Assert.Equal("published", Ok(await Run(Svc<ReadSiteRow>(), site)).State);
         Assert.Equal("<h1>new</h1>", await Text(await Http("/", "blog.example.com", 8081)));
         Assert.Equal(svg, await Text(await Http("/status.svg", "blog.example.com", 8081)));
         Assert.Equal(HttpStatusCode.NotFound, (await Http("/gone.txt", "blog.example.com", 8081)).StatusCode);

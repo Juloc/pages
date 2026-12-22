@@ -4,7 +4,7 @@ namespace Pages.Sites;
 
 /// <summary>Renaming a site as a dialog page. A rename moves the route at the proxy (the service sees to it); the files stay where they are, because the folder is named by the id.</summary>
 [Page("/sites/{id:guid}/rename", PagesHost.Perm.SitesWrite, MaxBody = 4096)]
-public sealed class SiteRenamePage(ReadSite read, UpdateSite update) : Page
+public sealed class SiteRenamePage(ReadSiteRow read, UpdateSite update) : Page
 {
     private Site _site = default!;
 

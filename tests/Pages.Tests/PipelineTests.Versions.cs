@@ -54,7 +54,7 @@ public sealed partial class PipelineTests
         Assert.Equal(before, DiskHashes(site));                    // the same paths with the same bytes, nothing left over
         Assert.Equal(before, await IndexHashes(site));
         Assert.Equal(before.Keys.Order(), await PathsOf(site));
-        var siteRow = Ok(await Run(Svc<ReadSite>(), site));
+        var siteRow = Ok(await Run(Svc<ReadSiteRow>(), site));
         Assert.Equal(before.Count, siteRow.Files);
 
         // the same change cannot be undone again: the site is not as that change left it; it never flips back and forth

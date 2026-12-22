@@ -83,12 +83,12 @@ public sealed partial class PipelineTests
 
         // publish and take back through the form of the page
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "publish"))).StatusCode);
-        Assert.Equal("published", Ok(await Run(Svc<ReadSite>(), site.Id)).State);
+        Assert.Equal("published", Ok(await Run(Svc<ReadSiteRow>(), site.Id)).State);
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "unpublish"))).StatusCode);
-        Assert.Equal("draft", Ok(await Run(Svc<ReadSite>(), site.Id)).State);
+        Assert.Equal("draft", Ok(await Run(Svc<ReadSiteRow>(), site.Id)).State);
         // the switches
         Assert.Equal(HttpStatusCode.SeeOther, (await PostForm($"/sites/{site.Id:D}", ("do", "settings"), ("external", "1"))).StatusCode);
-        var changed = Ok(await Run(Svc<ReadSite>(), site.Id));
+        var changed = Ok(await Run(Svc<ReadSiteRow>(), site.Id));
         Assert.True(changed.External);
         Assert.False(changed.FallbackIndex);
     }
@@ -278,7 +278,7 @@ public sealed partial class PipelineTests
         await Settings("", "");
         var id = await MakeSite("nodomain", "<p>x</p>");
         Refused(await Run(Svc<PublishSite>(), id), "domain_none");
-        Assert.Equal("draft", Ok(await Run(Svc<ReadSite>(), id)).State);
+        Assert.Equal("draft", Ok(await Run(Svc<ReadSiteRow>(), id)).State);
         var html = await Text(await Page($"/sites/{id:D}"));
         Assert.DoesNotContain("value=\"publish\"", html);
         Assert.DoesNotContain("by hand", html);
@@ -367,13 +367,13 @@ public sealed partial class PipelineTests
 
         // without the form token nothing is deleted
         Assert.Equal(HttpStatusCode.Forbidden, (await _kit.Client.SendAsync(Press(false))).StatusCode);
-        Ok(await Run(Svc<ReadSite>(), id));
+        Ok(await Run(Svc<ReadSiteRow>(), id));
 
         // one press with the token deletes, no confirm page
         var done = await _kit.Client.SendAsync(Press(true));
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
         Assert.Equal("/", done.Headers.Location!.OriginalString);
-        Assert.False((await Run(Svc<ReadSite>(), id)).Ok);
+        Assert.False((await Run(Svc<ReadSiteRow>(), id)).Ok);
     }
 
     [Fact]
@@ -384,7 +384,7 @@ public sealed partial class PipelineTests
         // no press: the same page answers "Really?" (decision 762) with the purpose, and nothing is deleted
         Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
         Assert.Contains("value=\"sites.delete\"", await asked.Content.ReadAsStringAsync());
-        Ok(await Run(Svc<ReadSite>(), id));
+        Ok(await Run(Svc<ReadSiteRow>(), id));
         // the question page names the site
         Assert.Contains("keep", await Text(await Page($"/sites/{id:D}/delete")));
         // another person's site is not found
