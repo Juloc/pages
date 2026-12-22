@@ -16,6 +16,9 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
 
     public enum Branch { App, Sites, Nothing }
 
+    /// <summary>A file with this name in the top folder of a site is the site's own page for unknown addresses.</summary>
+    public const string OwnNotFoundFile = "404.html";
+
     /// <summary>Which pipeline a connection belongs to, by its local port and by nothing else. Any port that is neither is nothing (404), so the split never fails open.</summary>
     public static Branch BranchOf(HttpContext ctx, int appPort = AppPort, int sitesPort = Port) =>
         ctx.Connection.LocalPort == sitesPort ? Branch.Sites : ctx.Connection.LocalPort == appPort ? Branch.App : Branch.Nothing;
@@ -104,6 +107,36 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
         if (!HttpMethods.IsHead(ctx.Request.Method)) await ctx.Response.WriteAsync(DefaultPage);
     }
 
+    /// <summary>
+    /// An unknown address of a found site: its own <see cref="OwnNotFoundFile"/> with status 404 and the headers of any of its files, when it has one and a page is asked for; else the default answer.
+    /// Written whole, without ETag and ranges: a condition or a range would turn the 404 into another status.
+    /// </summary>
+    private async Task SiteNotFoundAsync(HttpContext ctx, ServedSite site)
+    {
+        var ct = ctx.RequestAborted;
+        if (WantsPage(ctx.Request) && await directory.FindFileAsync(site.Id, OwnNotFoundFile, ct) is not null
+            && SitePaths.ResolveReal(folders.Of(site.Id), OwnNotFoundFile) is { } full && new FileInfo(full) is { Exists: true } file)
+        {
+            var type = ContentTypes.For(OwnNotFoundFile);
+            SetHeaders(ctx, site.External, type);
+            ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+            ctx.Response.ContentType = type;
+            ctx.Response.ContentLength = file.Length;
+            if (!HttpMethods.IsHead(ctx.Request.Method)) await ctx.Response.SendFileAsync(full, ct);
+            return;
+        }
+        await NotFoundAsync(ctx);
+    }
+
+    /// <summary>A browser that opens an address names <c>text/html</c>. A client that takes anything gets the page too, unless the address names a picture, a script or another file.</summary>
+    private static bool WantsPage(HttpRequest request)
+    {
+        var accept = request.Headers.Accept.ToString();
+        if (accept.Contains("text/html", StringComparison.OrdinalIgnoreCase)) return true;
+        return (accept.Length == 0 || accept.Contains("*/*", StringComparison.Ordinal))
+            && Path.GetExtension(request.Path.Value ?? "").ToLowerInvariant() is "" or ".html" or ".htm";
+    }
+
     /// <summary>The file of the site for the path of the request: a folder gives its <c>index.html</c>, no listing, no dot-files, nothing outside the folder, no link.</summary>
     public async Task ServeAsync(HttpContext ctx, ServedSite site)
     {
@@ -111,7 +144,7 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
         var raw = ctx.Request.Path.Value ?? "/";
         var wanted = raw.EndsWith('/') ? raw + "index.html" : raw;
         var path = wanted.StartsWith('/') ? SitePaths.Normalize(wanted[1..]) : null;       // exactly one leading slash: "//x" is not "/x"
-        if (path is null) { await NotFoundAsync(ctx); return; }
+        if (path is null) { await SiteNotFoundAsync(ctx, site); return; }
 
         var facts = await directory.FindFileAsync(site.Id, path, ct);
         if (facts is null)
@@ -130,10 +163,10 @@ public sealed class SiteServer(ISiteDirectory directory, SiteFolders folders, Pr
             {
                 path = "index.html"; facts = root;
             }
-            else { await NotFoundAsync(ctx); return; }
+            else { await SiteNotFoundAsync(ctx, site); return; }
         }
         var full = SitePaths.ResolveReal(folders.Of(site.Id), path);
-        if (full is null || !File.Exists(full)) { await NotFoundAsync(ctx); return; }
+        if (full is null || !File.Exists(full)) { await SiteNotFoundAsync(ctx, site); return; }
 
         // the type comes from the path as it is now, not from what was stored when the file had another name
         var type = ContentTypes.For(path);

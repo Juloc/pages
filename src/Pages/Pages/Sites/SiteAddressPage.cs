@@ -11,6 +11,8 @@ namespace Pages.Sites;
 [Budget(Calls = 2, Trips = 7)]     // ReadRoute runs the stores of 0.x with their own connections (fconns), see docs/DECISIONS.md
 public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, PublishSite publish, UnpublishSite unpublish, AskRouteAgain ask, CheckRoute check, UpdateSite update) : SiteTabPage(readSite, readRoute)
 {
+    private const int MaxQrBytes = 213;     // what the base's Qr holds
+
     public override async ValueTask Load(PageContext c) => await LoadSite(c);
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -36,7 +38,9 @@ public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, P
     public override void Define(PageBody page)
     {
         Frame(page, SiteTab.Address);
-        page.Add(new Card("sites.publishing", PublishParts()));
+        // the QR code of a published address beside the publishing part (under it on a phone)
+        var publishing = PublishParts();
+        page.Add(new Card("sites.publishing", QrPart() is { } qr ? [new PanelRow((2, new El(Tag.Div, publishing).Class("stack")), (1, qr))] : publishing));
         page.Add(new Card("sites.settings", SettingsBody()));
         Actions(page);
     }
@@ -55,10 +59,20 @@ public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, P
         return buttons.Count == 0 ? [state] : [state, new El(Tag.Div, [.. buttons]).Class("cluster")];
     }
 
+    /// <summary>The QR code of the https address with the address as text, or null: for a draft, without a domain, or for an address too long for a code.</summary>
+    private IComponent? QrPart()
+    {
+        if (Current.State != "published" || Route.Host is not { } host) return null;
+        var url = SiteAddress.Url(host);
+        if (System.Text.Encoding.UTF8.GetByteCount(url) > MaxQrBytes) return null;
+        return new El(Tag.Div, new QrCode(url, "sites.qr_label"), new El(Tag.P, new El(Tag.Code, new Text(url))).Class("secret")).Class("stack");
+    }
+
     private IComponent SettingsBody()
     {
         var facts = new Facts(("sites.created", new Moment(Current.CreatedAt)), ("sites.updated", new Moment(Current.UpdatedAt)));
-        if (!CanWrite) return new El(Tag.Div, facts).Class("stack");
+        var notFound = new El(Tag.P, new T(Current.OwnNotFoundPage == true ? "sites.own_404" : "sites.own_404_none")).Class("muted");
+        if (!CanWrite) return new El(Tag.Div, notFound, facts).Class("stack");
         const string id = "site-settings";
         return new El(Tag.Div,
             new Form(Root + "/address",
@@ -66,6 +80,7 @@ public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, P
                 new FormSwitch("external", "sites.external", Form, Current.External, "sites.external_hint"),
                 new FormSwitch("fallbackIndex", "sites.fallback", Form, Current.FallbackIndex, "sites.fallback_hint"),
                 new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = id },
+            notFound,
             facts).Class("stack");
     }
 }

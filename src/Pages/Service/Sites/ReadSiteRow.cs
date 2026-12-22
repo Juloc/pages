@@ -14,7 +14,7 @@ public sealed class ReadSiteRow : Service<Guid, Site>
 
     protected override async ValueTask<Result<Site>> Run(Call<Guid> c)
     {
-        var rows = await c.Sql.QueryAsync(SiteStore.FindSql, SiteStore.Read, c.Ct, c.UserId, c.In);
+        var rows = await c.Sql.QueryAsync(SiteStore.FindSql, SiteStore.ReadFound, c.Ct, c.UserId, c.In);
         return rows.Count == 1 ? rows[0] : Error.NotFound();
     }
 }

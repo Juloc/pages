@@ -78,12 +78,13 @@ public sealed class SiteServerTests : IDisposable
         public Task<FileFacts?> FindFileAsync(Guid siteId, string path, CancellationToken ct) => Task.FromResult(Files.GetValueOrDefault((siteId, path)));
     }
 
-    private async Task<(int Status, string Body, IHeaderDictionary Headers)> Get(string host, string path, string method = "GET", string? query = null, string? cookie = null)
+    private async Task<(int Status, string Body, IHeaderDictionary Headers)> Get(string host, string path, string method = "GET", string? query = null, string? cookie = null, string? accept = null)
     {
         var ctx = new DefaultHttpContext { RequestServices = _services };
         ctx.Request.Method = method; ctx.Request.Host = new HostString(host); ctx.Request.Path = path;
         if (query is not null) ctx.Request.QueryString = new QueryString(query);
         if (cookie is not null) ctx.Request.Headers.Cookie = cookie;
+        if (accept is not null) ctx.Request.Headers.Accept = accept;
         ctx.Response.Body = new MemoryStream();
         await _server.HandleAsync(ctx);
         ctx.Response.Body.Position = 0;
@@ -393,6 +394,88 @@ public sealed class SiteServerTests : IDisposable
     [InlineData("a/b", false)]
     [InlineData("", false)]
     public void Host_settings_are_checked(string host, bool ok) => Assert.Equal(ok, SitesSettings.IsHost(host));
+
+    // ---- the site's own page for unknown addresses
+
+    private const string Navigation = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+    [Fact]
+    public async Task A_site_with_404_html_answers_unknown_addresses_with_it_and_status_404()
+    {
+        _dir.Publish("own", false, new() { ["index.html"] = "start", ["404.html"] = "<h1>own 404</h1>", ["docs/index.html"] = "docs" });
+        var file = await Get("own.example.com", "/index.html");
+        foreach (var path in new[] { "/nope", "/nope/", "/docs/missing.html", "/.hidden", "//index.html" })
+        {
+            var r = await Get("own.example.com", path, accept: Navigation);
+            Assert.Equal(404, r.Status);
+            Assert.Equal("<h1>own 404</h1>", r.Body);
+            Assert.Equal("text/html; charset=utf-8", r.Headers.ContentType);
+            foreach (var header in new[] { "X-Content-Type-Options", "Referrer-Policy", "X-Frame-Options", "Content-Security-Policy", "Cross-Origin-Resource-Policy", "Permissions-Policy", "Cache-Control" })
+                Assert.Equal(file.Headers[header].ToString(), r.Headers[header].ToString());
+        }
+        // a condition or a range does not turn the 404 into something else: no ETag
+        Assert.False((await Get("own.example.com", "/nope")).Headers.ContainsKey("ETag"));
+
+        var head = await Get("own.example.com", "/nope", "HEAD", accept: Navigation);
+        Assert.Equal(404, head.Status);
+        Assert.Equal("", head.Body);
+        Assert.Equal((long?)"<h1>own 404</h1>".Length, head.Headers.ContentLength);
+
+        // the file itself is an ordinary address
+        var direct = await Get("own.example.com", "/404.html");
+        Assert.Equal(200, direct.Status);
+        Assert.Equal("<h1>own 404</h1>", direct.Body);
+        Assert.Equal("docs", (await Get("own.example.com", "/docs/")).Body);
+    }
+
+    [Theory]
+    [InlineData("/missing.png", "image/avif,image/webp,image/*,*/*;q=0.8")]
+    [InlineData("/missing.js", "*/*")]
+    [InlineData("/missing.css", null)]
+    [InlineData("/data", "application/json")]
+    public async Task A_missing_picture_or_script_gets_the_plain_404(string path, string? accept)
+    {
+        _dir.Publish("own", false, new() { ["404.html"] = "<h1>own 404</h1>" });
+        var r = await Get("own.example.com", path, accept: accept);
+        Assert.Equal(404, r.Status);
+        Assert.Contains("Nothing here.", r.Body);
+    }
+
+    [Fact]
+    public async Task A_site_never_gets_the_404_page_of_another_site_and_a_draft_has_none_under_its_name()
+    {
+        _dir.Publish("own", false, new() { ["404.html"] = "<h1>own 404</h1>" });
+        _dir.Draft("hidden", new() { ["404.html"] = "<h1>DRAFT 404</h1>" });
+        foreach (var host in new[] { "blog.example.com", "hidden.example.com", "nothing.example.com" })
+        {
+            var r = await Get(host, "/nope", accept: Navigation);
+            Assert.Equal(404, r.Status);
+            Assert.Contains("Nothing here.", r.Body);
+        }
+        // the preview shows the draft's own page, with the marks of the preview
+        var cookie = (await Get("preview.example.com", "/_preview/" + Link("hidden"))).Headers.SetCookie.ToString().Split(';')[0];
+        var preview = await Get("preview.example.com", "/nope", cookie: cookie, accept: Navigation);
+        Assert.Equal(404, preview.Status);
+        Assert.Equal("<h1>DRAFT 404</h1>", preview.Body);
+        Assert.Equal("no-store", preview.Headers.CacheControl);
+        Assert.Equal("noindex, nofollow", preview.Headers["X-Robots-Tag"]);
+    }
+
+    [Fact]
+    public async Task With_the_start_page_switch_on_the_start_page_goes_first()
+    {
+        _dir.Publish("spa", false, new() { ["index.html"] = "start", ["404.html"] = "own" }, fallback: true);
+        var r = await Get("spa.example.com", "/nope", accept: Navigation);
+        Assert.Equal(200, r.Status);
+        Assert.Equal("start", r.Body);
+    }
+
+    [Fact]
+    public async Task A_404_html_below_the_top_folder_is_no_own_page()
+    {
+        _dir.Publish("deep", false, new() { ["docs/404.html"] = "deep" });
+        Assert.Contains("Nothing here.", (await Get("deep.example.com", "/docs/nope", accept: Navigation)).Body);
+    }
 
     // ---- the review
 
