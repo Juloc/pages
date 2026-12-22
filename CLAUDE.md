@@ -10,4 +10,4 @@ An app of the owner's family for mini-sites: small static websites, each a name 
 - No new packages, no build step in the browser, no variables in the Compose file (CODE-02, CODE-06, OPS-02).
 - Verify by running (TEST-02) and say what was not checked.
 - Report to the owner in German, short; files in English.
-- Releases, the GitHub repository and the deployment are the orchestrator's and need the owner's yes. No push.
+- Chats commit, push and merge into `dev` on their own (agent rules C-04). Releases (`dev` into `main`, tag, GitHub Release) and the deployment need the owner's yes.

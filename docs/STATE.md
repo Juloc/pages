@@ -42,7 +42,7 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 - Run: `docker compose up -d --build` (health check in the image). Tests: `scripts/test.sh` (throwaway PostgreSQL; without `BASE_TEST_DB` the database tests are skipped); `base/tools/check.sh` before a push; `scripts/check-app.sh --head` for drift. `PageBudgetTests` asks every fixed page with 10 000 sites; the walkthrough runs 240 views (375/820/1440, light and dark, with and without script).
 - Release: GitHub Release from the release workflow on a tag; image `ghcr.io/juloc/pages:<version>`. Deploys are done with the owner's yes from `deploy/stack/docker-compose.yml`.
 - Windows notes: builds and tests through the heavy-job wrapper; `.gitattributes` keeps LF (without it the base MANIFEST checks fail); `.gitignore` must not match `Data/` (case-insensitive, hid source folders once); the walkthrough needs a local Chrome.
-- Commits as the owner's noreply identity (see the base rules); no push without his yes.
+- Commits as the owner's noreply identity (see the base rules); push and merge into `dev` freely, a release only with his yes (agent rules C-04).
 
 ## Known deviations and not verified
 
