@@ -16,7 +16,7 @@ internal sealed class SiteTile(Site site, bool automatic, string? domain) : ICom
         h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("stack"u8); h.Class("dd"u8);
         h.Open(Tag.Div); h.Class("cluster"u8); h.Class("between"u8);
         new Lead(Ic.Globe, "c").Write(ref h);
-        StateBadge().Write(ref h);
+        StateBadge(site.State, site.RouteState, automatic).Write(ref h);
         h.Close(Tag.Div);
 
         h.Open(Tag.H2); h.Class("tile-title"u8);
@@ -55,10 +55,10 @@ internal sealed class SiteTile(Site site, bool automatic, string? domain) : ICom
         h.Close(Tag.Section);
     }
 
-    // the badge of RouteWords.ListState, with the icons of the list's states: a globe for online, a pen for a draft, a clock while the route comes
-    private Badge StateBadge()
+    /// <summary>The badge of <see cref="RouteWords.ListState(string, string, bool)"/>, with the icons of the list's states: a globe for online, a pen for a draft, a clock while the route comes. Also the widget's.</summary>
+    internal static Badge StateBadge(string state, string routeState, bool automatic)
     {
-        var (key, kind) = RouteWords.ListState(site, automatic);
+        var (key, kind) = RouteWords.ListState(state, routeState, automatic);
         return key switch
         {
             "sites.draft" => new Badge(key, BadgeKind.Info) { IconName = Ic.Edit },

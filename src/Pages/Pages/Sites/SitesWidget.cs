@@ -53,7 +53,6 @@ public sealed class SitesWidget(ReadSitesGlance read) : Widget
     private Badge State(GlanceSite site)
     {
         if (site.State == "published" && site.CertHanging) return Badge.Wait("sites.widget.cert");
-        var (key, kind) = RouteWords.ListState(site.State, site.RouteState, _glance.Automatic);
-        return new Badge(key, kind);
+        return SiteTile.StateBadge(site.State, site.RouteState, _glance.Automatic);
     }
 }
