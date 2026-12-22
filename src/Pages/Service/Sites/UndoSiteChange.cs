@@ -23,6 +23,6 @@ public sealed class UndoSiteChange(SiteVersionStore versions, SiteRestorer resto
         if (await versions.PreviousAsync(c.UserId, state, c.Ct) is not { } before) return Error.Conflict("site.nothing_before", "This is the first saved state of the site: there is nothing before it to go back to.");
         var result = await versions.FilesOfAsync(c.UserId, state.Id, c.Ct);
         var target = await versions.FilesOfAsync(c.UserId, before.Id, c.Ct);
-        return await restorer.BringBackAsync(c.UserId, state.SiteId, target, result, "undo_site_change", c.Ct);
+        return await restorer.BringBackAsync(c.UserId, state.SiteId, target, result, "undo_site_change", c.Ct, SiteActor.Of(c.Caller));
     }
 }

@@ -13,8 +13,16 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
 
     public static Site Read(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4), r.GetString(5), r.TextOrNull(6), r.GetInt64(7), r.GetInt32(8), r.Time(9), r.Time(10));
 
-    /// <summary>One page of the list by name (keyset: the names after the cursor). $2 is null for the first page.</summary>
-    public const string PageSql = $"select {Columns} from sites where user_id = $1 and deleted_at is null and ($2::text is null or name > $2) order by name limit $3";
+    /// <summary>One page of the list by name (keyset: the names after the cursor). $2 is null for the first page.
+    /// The one statement also brings the newest state of each site (when and who) and the instance setting of the domain ($4 is its key), so a list asks nothing per site.
+    /// </summary>
+    public const string PageSql =
+        $"select {Columns}, v.changed_at, v.changed_by, (select value #>> '{{}}' from instance_settings where key = $4) from sites " +
+        "left join lateral (select created_at as changed_at, coalesce(actor, case when via = 'page' then 'page' end) as changed_by from site_versions where site_id = sites.id order by seq desc limit 1) v on true " +
+        "where user_id = $1 and deleted_at is null and ($2::text is null or name > $2) order by name limit $3";
+
+    /// <summary>A row of <see cref="PageSql"/>.</summary>
+    public static (Site Site, string? Domain) ReadListed(NpgsqlDataReader r) => (Read(r) with { ChangedAt = r.IsDBNull(11) ? null : r.Time(11), ChangedBy = r.TextOrNull(12) }, r.TextOrNull(13));
     public const string FindSql = $"select {Columns} from sites where user_id = $1 and id = $2 and deleted_at is null";
 
     /// <summary>Whether the person has a site in the bin that can still be restored ($2: the oldest moment it may have been deleted).</summary>

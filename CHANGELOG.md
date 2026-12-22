@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.1)
 
+- Changed: the start page shows your sites as tiles: state, name, address (a click opens the website in a new tab once it is online), space and number of files, and when the files were last changed, on the page, by a script or by an AI.
 - New: an AI can look at everything of your sites: one site with its address, the text of a text file, and the settings (never the key of Caddy).
 - New: an AI can write one or several files of a site, rename or move them, and remove them (a removal asks you each time). Every one of these keeps the state before, so it can be taken back.
 - New: an AI can create and rename sites, take one off the net, ask for its address again, make a preview link and test the proxy app. Publishing, loading from other servers and changing the settings ask you each time. The key of the proxy app stays with you.

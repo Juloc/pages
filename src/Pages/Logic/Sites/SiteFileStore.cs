@@ -38,9 +38,9 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders, Site
     /// <summary>
     /// One change of a site's files that is saved as ONE state: the work runs under the site's lock with the operations of <see cref="Change"/> (write, delete, move), and when it is over, the state is booked if the files are not as they were
     /// (a replace or an upload of many files is one state, not one per file). A site without a state first gets one of its files as they were before. A work that fails midway still books what it did change, so nothing is ever without a state;
-    /// <paramref name="via"/> says where the change came from (<c>page</c> or the name of a tool). The state's id is null when nothing changed.
+    /// <paramref name="via"/> says where the change came from (<c>page</c> or the name of a tool), <paramref name="by"/> who made it (<c>SiteActor</c>). The state's id is null when nothing changed.
     /// </summary>
-    public Task<Recorded<T>> ChangeAsync<T>(Guid userId, Guid siteId, string via, Func<Change, Task<T>> work, CancellationToken ct = default) =>
+    public Task<Recorded<T>> ChangeAsync<T>(Guid userId, Guid siteId, string via, Func<Change, Task<T>> work, CancellationToken ct = default, string? by = null) =>
         ExclusiveAsync(siteId, async () =>
         {
             using var scope = versions.Begin();
@@ -49,10 +49,10 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders, Site
             try { value = await work(new Change(this, userId, siteId, scope, before, ct)); }
             catch
             {
-                try { await versions.RecordAsync(userId, siteId, before, via, CancellationToken.None); } catch { /* the first failure is the one to report */ }
+                try { await versions.RecordAsync(userId, siteId, before, via, CancellationToken.None, by); } catch { /* the first failure is the one to report */ }
                 throw;
             }
-            return new Recorded<T>(value, await versions.RecordAsync(userId, siteId, before, via, CancellationToken.None));
+            return new Recorded<T>(value, await versions.RecordAsync(userId, siteId, before, via, CancellationToken.None, by));
         }, ct);
 
     /// <summary>The result of a change and the id of the state it made (null when the files stayed as they were).</summary>
@@ -91,8 +91,8 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders, Site
     }
 
     /// <summary>Writes the body as the file. The limits are checked before and while it streams in.</summary>
-    public async Task<Result<SiteFile>> WriteAsync(Guid userId, Guid siteId, string path, Stream body, long? declaredLength, bool createOnly = false, CancellationToken ct = default, string via = "page") =>
-        (await ChangeAsync(userId, siteId, via, change => change.WriteAsync(path, body, declaredLength, createOnly), ct)).Value;
+    public async Task<Result<SiteFile>> WriteAsync(Guid userId, Guid siteId, string path, Stream body, long? declaredLength, bool createOnly = false, CancellationToken ct = default, string via = "page", string? by = null) =>
+        (await ChangeAsync(userId, siteId, via, change => change.WriteAsync(path, body, declaredLength, createOnly), ct, by)).Value;
 
     private async Task<Result<SiteFile>> WriteCoreAsync(Guid userId, Guid siteId, string path, Stream body, long? declaredLength, bool createOnly, SiteVersionStore.Change scope, CancellationToken ct)
     {
@@ -169,8 +169,8 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders, Site
     }
 
     /// <summary>Deletes a file, or a folder with everything in it. False when there is nothing at the path.</summary>
-    public async Task<bool> DeleteAsync(Guid userId, Guid siteId, string path, CancellationToken ct = default, string via = "page") =>
-        (await ChangeAsync(userId, siteId, via, change => change.DeleteAsync(path), ct)).Value;
+    public async Task<bool> DeleteAsync(Guid userId, Guid siteId, string path, CancellationToken ct = default, string via = "page", string? by = null) =>
+        (await ChangeAsync(userId, siteId, via, change => change.DeleteAsync(path), ct, by)).Value;
 
     private async Task<bool> DeleteCoreAsync(Guid userId, Guid siteId, string path, SiteVersionStore.Change scope, CancellationToken ct)
     {
@@ -195,8 +195,8 @@ public sealed class SiteFileStore(NpgsqlDataSource db, SiteFolders folders, Site
     }
 
     /// <summary>Renames or moves a file or a folder. Nothing is overwritten: a taken target is a conflict.</summary>
-    public async Task<Result> MoveAsync(Guid userId, Guid siteId, string from, string to, CancellationToken ct = default, string via = "page") =>
-        (await ChangeAsync(userId, siteId, via, change => change.MoveAsync(from, to), ct)).Value;
+    public async Task<Result> MoveAsync(Guid userId, Guid siteId, string from, string to, CancellationToken ct = default, string via = "page", string? by = null) =>
+        (await ChangeAsync(userId, siteId, via, change => change.MoveAsync(from, to), ct, by)).Value;
 
     private async Task<Result> MoveCoreAsync(Guid userId, Guid siteId, string from, string to, CancellationToken ct)
     {

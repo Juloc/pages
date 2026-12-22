@@ -36,7 +36,7 @@ public sealed class UploadSiteFiles(SiteStore store, SiteFileStore files) : Serv
                 if (existing.Remove(clean)) replaced++;
             }
             return new UploadOutcome(done, replaced, null, null);
-        }, c.Ct);
+        }, c.Ct, SiteActor.Of(c.Caller));
         if (changed.Value.Done > 0) c.Wrote();
         return changed.Value;
     }
