@@ -35,6 +35,9 @@ public sealed class SiteFolders(string root)
     /// <summary>Where the start-up repair puts what it does not know (<c>&lt;root&gt;-quarantine</c>, beside the root, so on the same disk and never served). It is never emptied by the app.</summary>
     public string Quarantine => Root + "-quarantine";
 
+    /// <summary>Where the old contents of the states of the sites are kept (<c>&lt;root&gt;-versions</c>, beside the root, never served): one file per SHA-256 under <c>&lt;xx&gt;/&lt;sha256&gt;</c>.</summary>
+    public string Versions => Root + "-versions";
+
     /// <summary>The folder of a site. Only ever built from a <see cref="Guid"/>, never from text of a person.</summary>
     public string Of(Guid siteId) => Path.Combine(Root, siteId.ToString("N"));
 

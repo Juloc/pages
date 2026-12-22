@@ -47,5 +47,14 @@ public sealed record UploadOutcome(int Done, int Replaced, string? StoppedAt, Er
 public sealed record ReplaceFile(string Path, string? Text = null, string? Base64 = null);
 /// <summary>All files of one site replaced at once: the site and the complete new set of files.</summary>
 public sealed record ReplaceFiles(Guid Id, IReadOnlyList<ReplaceFile> Files);
-/// <summary>What a replace did: files written, old files removed, bytes of the new set.</summary>
-public sealed record ReplaceOutcome(int Written, int Removed, long Bytes);
+/// <summary>What a replace did: files written, old files removed, bytes of the new set, and the id of the state it saved (null when the files stayed as they were); <c>undo_site_change</c> takes this id.</summary>
+public sealed record ReplaceOutcome(int Written, int Removed, long Bytes, Guid? Id = null);
+
+/// <summary>One saved state of a site (<c>read_site_versions</c>): when, by which way (<c>page</c>, a tool name, <c>initial</c> for the first state of a site, <c>outside</c> for a change nobody recorded), how many files were added, changed and removed against the state before, and how many files it holds.</summary>
+public sealed record SiteState(Guid Id, DateTimeOffset At, string Via, int Added, int Changed, int Removed, int Files);
+/// <summary>What one state changed against the one before it (<c>read_site_change</c>): the paths, and for a text file of at most 200 KB that changed, no line difference yet (the base has no text diff).</summary>
+public sealed record SiteChange(Guid Id, DateTimeOffset At, string Via, IReadOnlyList<string> Added, IReadOnlyList<string> Changed, IReadOnlyList<string> Removed);
+/// <summary>The site and the state to bring back (<c>restore_site_version</c>).</summary>
+public sealed record RestoreVersion(Guid Id, Guid StateId);
+/// <summary>What a change that brings a site back did: the id of the new state (null when the files were already so) and how many files were added, changed and removed.</summary>
+public sealed record BackOutcome(Guid? Id, int Added, int Changed, int Removed);

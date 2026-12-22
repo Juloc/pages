@@ -7,7 +7,7 @@ namespace Pages.Sites;
 
 
 /// <summary>The sites of a person. Every statement names the owner (DATA-03).</summary>
-public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Serving.SiteDirectory directory, SiteFileStore files, ProxySettingsStore proxy, RouteStore routes, RouteSignal signal)
+public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Serving.SiteDirectory directory, SiteFileStore files, SiteVersionStore versions, ProxySettingsStore proxy, RouteStore routes, RouteSignal signal)
 {
     private const string Columns = "id, name, state, external, fallback_index, route_state, route_note, bytes, files, created_at, updated_at";
 
@@ -130,6 +130,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
         files.ExclusiveAsync(id, async () =>
         {
             var domain = await routes.DomainAsync(ct);
+            var kept = await versions.ContentsOfSiteAsync(id, ct);   // the states go with the row; their contents go below when no other state uses them
             var deleted = await db.InTransactionAsync(async (conn, tx) =>
             {
                 string? name = null; var hadRoute = false;
@@ -143,6 +144,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
             }, ct);
             if (!deleted) return false;
             folders.Delete(id);
+            await versions.CollectAsync(kept, ct);
             directory.Invalidate();
             signal.Wake();
             return true;
