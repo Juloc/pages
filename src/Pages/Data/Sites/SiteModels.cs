@@ -10,6 +10,9 @@ public sealed record Site(Guid Id, string Name, string State, bool External, boo
 
     /// <summary>Who made the newest state (<c>page</c>, <c>script</c> or <c>ai</c>), or null when that is not known; only the list reads it.</summary>
     public string? ChangedBy { get; init; }
+
+    /// <summary>Whether the site has its own page for unknown addresses (<c>404.html</c> in its top folder); only the read of one site asks it (null elsewhere).</summary>
+    public bool? OwnNotFoundPage { get; init; }
 }
 /// <summary>The list of sites: the cursor of the previous page (null for the first) and how many rows.</summary>
 public sealed record SitesQuery(string? After = null, int Limit = 30);

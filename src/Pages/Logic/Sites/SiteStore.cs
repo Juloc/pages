@@ -23,7 +23,11 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
 
     /// <summary>A row of <see cref="PageSql"/>.</summary>
     public static (Site Site, string? Domain) ReadListed(NpgsqlDataReader r) => (Read(r) with { ChangedAt = r.IsDBNull(11) ? null : r.Time(11), ChangedBy = r.TextOrNull(12) }, r.TextOrNull(13));
-    public const string FindSql = $"select {Columns} from sites where user_id = $1 and id = $2 and deleted_at is null";
+    public const string FindSql =
+        $"select {Columns}, exists (select 1 from site_files where site_id = sites.id and path = '{Pages.Serving.SiteServer.OwnNotFoundFile}') from sites where user_id = $1 and id = $2 and deleted_at is null";
+
+    /// <summary>A row of <see cref="FindSql"/>.</summary>
+    public static Site ReadFound(NpgsqlDataReader r) => Read(r) with { OwnNotFoundPage = r.GetBoolean(11) };
 
     /// <summary>Whether the person has a site in the bin that can still be restored ($2: the oldest moment it may have been deleted).</summary>
     public const string HasDeletedSql = "select exists (select 1 from sites where user_id = $1 and deleted_at > $2)";
@@ -32,7 +36,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
     public const string DeletedSql = "select id, name, deleted_at from sites where user_id = $1 and deleted_at > $2 order by deleted_at desc limit 100";
 
     public Task<Site?> FindAsync(Guid userId, Guid id, CancellationToken ct = default) =>
-        db.FirstAsync(FindSql, Read, ct, userId, id);
+        db.FirstAsync(FindSql, ReadFound, ct, userId, id);
 
     /// <summary>Makes the site and its folder with the start template. A taken name is a conflict.</summary>
     public async Task<Result<Site>> CreateAsync(Guid userId, string name, CancellationToken ct = default, string? language = null)

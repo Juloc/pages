@@ -58,7 +58,8 @@ public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, P
     private IComponent SettingsBody()
     {
         var facts = new Facts(("sites.created", new Moment(Current.CreatedAt)), ("sites.updated", new Moment(Current.UpdatedAt)));
-        if (!CanWrite) return new El(Tag.Div, facts).Class("stack");
+        var notFound = new El(Tag.P, new T(Current.OwnNotFoundPage == true ? "sites.own_404" : "sites.own_404_none")).Class("muted");
+        if (!CanWrite) return new El(Tag.Div, notFound, facts).Class("stack");
         const string id = "site-settings";
         return new El(Tag.Div,
             new Form(Root + "/address",
@@ -66,6 +67,7 @@ public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, P
                 new FormSwitch("external", "sites.external", Form, Current.External, "sites.external_hint"),
                 new FormSwitch("fallbackIndex", "sites.fallback", Form, Current.FallbackIndex, "sites.fallback_hint"),
                 new El(Tag.Div, new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }).Class("form-actions")) { Id = id },
+            notFound,
             facts).Class("stack");
     }
 }

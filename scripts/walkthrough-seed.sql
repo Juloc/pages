@@ -25,6 +25,10 @@ select '00000000-0000-7000-8000-0000000b0006'::uuid, case when n = 1 then 'index
        case when n = 1 then 'text/html; charset=utf-8' else 'image/jpeg' end, decode(md5(n::text) || md5(n::text), 'hex')
 from generate_series(1, 95) n;
 
+-- one site with its own page for unknown addresses (the tab "address" says so)
+insert into site_files (site_id, path, bytes, type, sha256)
+values ('00000000-0000-7000-8000-0000000b0002', '404.html', 900, 'text/html; charset=utf-8', decode(md5('404') || md5('404'), 'hex'));
+
 -- states of blog (newest = highest seq): the first one, one change on the page, one replace by a script; the newest is what the site is now
 insert into site_versions (id, site_id, created_at, user_id, via, added, changed, removed)
 select v.id::uuid, '00000000-0000-7000-8000-0000000b0001'::uuid, now() - v.age, u.id, v.via, v.added, v.changed, v.removed
