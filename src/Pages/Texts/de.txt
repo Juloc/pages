@@ -230,3 +230,7 @@ aitool.read_site_versions.title = Stände ansehen
 aitool.read_site_versions.text = Listet die gespeicherten Stände einer deiner Seiten.
 aitool.read_site_change.title = Änderung ansehen
 aitool.read_site_change.text = Zeigt, was sich mit einem Stand geändert hat.
+sites.tabs = Teile der Seite
+sites.tab.files = Dateien
+sites.tab.states = Stände
+sites.tab.address = Adresse

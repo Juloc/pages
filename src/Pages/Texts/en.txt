@@ -230,3 +230,7 @@ aitool.read_site_versions.title = See the states
 aitool.read_site_versions.text = Lists the saved states of one of your sites.
 aitool.read_site_change.title = See a change
 aitool.read_site_change.text = Shows what changed with one state.
+sites.tabs = Parts of the site
+sites.tab.files = Files
+sites.tab.states = States
+sites.tab.address = Address
