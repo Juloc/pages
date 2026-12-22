@@ -46,7 +46,7 @@ public sealed partial class PipelineTests
 
         var settings = await Tool(token, "read_settings", new { });
         Assert.False(settings.IsError, settings.Text);
-        Assert.Contains("\"caddyConnected\":true", settings.Text);
+        Assert.True(JsonDocument.Parse(settings.Text).RootElement.GetProperty("caddyConnected").GetBoolean());
         Assert.Contains("example.com", settings.Text);
         Assert.DoesNotContain(FakeProxy.Key, settings.Text);
         Assert.DoesNotContain("cdy_", settings.Text);

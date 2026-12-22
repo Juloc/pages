@@ -18,9 +18,6 @@ public sealed partial class PipelineTests
 {
     private const string Replace = "replace_site_files";
 
-    /// <summary>The paths of a site's files, sorted.</summary>
-    private async Task<List<string>> PathsOf(Guid site) => Ok(await Run(Svc<Pages.Sites.ReadSiteFiles>(), site)).Select(f => f.Path).Order(StringComparer.Ordinal).ToList();
-
     /// <summary>An access token of a person, made by the base's own service (a step-up pressed as on the page).</summary>
     private async Task<string> TokenOf(Guid person, bool readOnly = false)
     {
