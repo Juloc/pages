@@ -276,9 +276,7 @@ public sealed partial class PipelineTests
         Assert.Equal(Op.Read, Svc<ReadSiteVersions>().Info.Op);
         Assert.Equal(Op.Read, Svc<ReadSiteChange>().Info.Op);
 
-        var token = await TokenOf(_admin);
-        var (_, body) = await Door(token, new { jsonrpc = "2.0", id = 1, method = "tools/list" });
-        var tools = body.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
+        var tools = await ToolList(await TokenOf(_admin));         // every tool, not only the main ones a list shows by default
         foreach (var name in new[] { "read_site_versions", "read_site_change", "undo_site_change", "restore_site_version", Replace }) Assert.Contains(name, tools.Keys);
         Assert.False(tools[Replace].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
         Assert.False(tools["undo_site_change"].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
