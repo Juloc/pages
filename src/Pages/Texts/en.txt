@@ -226,3 +226,7 @@ aiact.entity.site = Site
 aiact.entity.settings = Settings
 aitool.delete_site.title = Delete a site
 aitool.delete_site.text = Takes one of your sites off the net at once. It can be brought back for 30 days.
+aitool.read_site_versions.title = See the states
+aitool.read_site_versions.text = Lists the saved states of one of your sites.
+aitool.read_site_change.title = See a change
+aitool.read_site_change.text = Shows what changed with one state.

@@ -239,4 +239,60 @@ public sealed partial class PipelineTests
         Assert.DoesNotContain(Directory.EnumerateFiles(Svc<SiteFolders>().Versions, "*", SearchOption.AllDirectories), f => File.ReadAllText(f) == "<h1>old</h1>");
         Ok(await Run(Svc<ReadSiteRow>(), again));
     }
+
+    [Fact]
+    public async Task Another_person_finds_no_site_with_any_tool_of_a_site()
+    {
+        await Settings("example.com", "preview.example.com");
+        var site = await MakeSite("blog", "<h1>mine</h1>");
+        await Publish(site);
+        var states = (await States(site)).Count;
+        var (other, _) = await _kit.AddPersonAsync("other", "admin");
+
+        Refused(await Run(Svc<ReadSite>(), site, person: other), "not_found");
+        Refused(await Run(Svc<ReadSiteText>(), new SitePath(site, "index.html"), person: other), "not_found");
+        Refused(await Run(Svc<WriteSiteFile>(), new TextFileWrite(site, "index.html", "theirs"), person: other), "not_found");
+        Refused(await Run(Svc<WriteSiteFiles>(), new ReplaceFiles(site, [new ReplaceFile("x.txt", "theirs")]), person: other), "not_found");
+        Refused(await Run(Svc<MoveSiteFile>(), new MoveRequest(site, "index.html", "gone.html"), person: other), "not_found");
+        Refused(await Run(Svc<DeleteSiteFile>(), new SitePath(site, "index.html"), person: other), "not_found");
+        Refused(await Run(Svc<RenameSite>(), new RenameRequest(site, "theirs"), person: other), "not_found");
+        Refused(await Run(Svc<SetSiteExternal>(), new ExternalSwitch(site, true), person: other), "not_found");
+        Refused(await Run(Svc<PublishSite>(), site, person: other), "not_found");
+        Refused(await Run(Svc<UnpublishSite>(), site, person: other), "not_found");
+        Refused(await Run(Svc<AskRouteAgain>(), site, person: other), "not_found");
+        Refused(await Run(Svc<CreatePreviewLink>(), site, person: other), "not_found");
+        Refused(await Run(Svc<DeleteSite>(), site, person: other), "not_found");
+
+        var mine = Ok(await Run(Svc<ReadSite>(), site)).Site;
+        Assert.Equal(("blog", "published", false), (mine.Name, mine.State, mine.External));
+        Assert.Equal(["index.html"], await PathsOf(site));
+        Assert.Equal(states, (await States(site)).Count);
+    }
+
+    [Fact]
+    public async Task The_dangerous_tools_say_so_and_always_ask_also_when_freed()
+    {
+        var site = await MakeSite("blog", "<h1>x</h1>");
+        var calls = new Dictionary<string, object>
+        {
+            ["delete_site"] = new { id = site },
+            ["delete_site_file"] = new { id = site, path = "index.html" },
+            ["publish_site"] = new { id = site },
+            ["set_site_external"] = new { id = site, external = true },
+            ["update_pages_settings"] = new { domain = "example.org" },
+        };
+        foreach (var tool in calls.Keys) await Free(_admin, tool);
+        var token = await TokenOf(_admin);
+
+        var marked = (await ToolList(token)).Where(t => t.Value.GetProperty("annotations").TryGetProperty("destructiveHint", out var d) && d.GetBoolean()).Select(t => t.Key);
+        Assert.Equal(calls.Keys.Order(StringComparer.Ordinal), marked.Order(StringComparer.Ordinal));
+        foreach (var (tool, arguments) in calls)
+        {
+            var r = await Tool(token, tool, arguments);
+            Assert.True(r.IsError, tool);
+            Assert.Contains("approval_needed", r.Text);
+        }
+        Assert.Equal("draft", Ok(await Run(Svc<ReadSite>(), site)).Site.State);
+        Assert.Equal(["index.html"], await PathsOf(site));
+    }
 }
