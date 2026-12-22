@@ -8,6 +8,7 @@ namespace Pages.Sites;
 /// or a site of somebody else, is not found.
 /// </summary>
 [Page("/sites/{id:guid}/states/{state:guid}", PagesHost.Perm.SitesRead)]
+[Budget(Calls = 3, Trips = 9)]     // the states and their files are asked of the store, which keeps its own connections (fconns), see docs/DECISIONS.md
 public sealed class SiteStatePage(ReadSiteRow readSite, ReadSiteVersions readStates, ReadSiteChange readChange) : Page
 {
     /// <summary>How many paths one group shows; a state of a large site can hold thousands.</summary>
@@ -42,20 +43,21 @@ public sealed class SiteStatePage(ReadSiteRow readSite, ReadSiteVersions readSta
             new El(Tag.P, new Moment(_change.At)),
             new El(Tag.P, new StateWords.Summary(_change.Via, _change.Added.Count, _change.Changed.Count, _change.Removed.Count)).Class("muted"),
         };
-        Group(parts, "states.files_added", _change.Added);
-        Group(parts, "states.files_changed", _change.Changed);
-        Group(parts, "states.files_removed", _change.Removed);
-        if (_newest) parts.Add(new El(Tag.P, new Badge(_site.State == "published" ? "states.now_online" : "states.now", "accent")));
+        var groups = new List<IComponent>();
+        Group(groups, "states.files_added", _change.Added);
+        Group(groups, "states.files_changed", _change.Changed);
+        Group(groups, "states.files_removed", _change.Removed);
+        parts.Add(new RowList(groups) { Variant = ListVariant.Group });
+        var more = new[] { _change.Added, _change.Changed, _change.Removed }.Sum(g => Math.Max(0, g.Count - Shown));
+        if (more > 0) parts.Add(new Muted(new Counted("states.more", more)));
+        if (_newest) parts.Add(new El(Tag.P, new Badge(_site.State == "published" ? "states.now_online" : "states.now", _site.State == "published" ? "ok" : "info")));
         else if (_canWrite)
             parts.Add(new El(Tag.Div, new PostButton(root + "/states", "states.restore") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Refresh, Fields = [("state", _change.Id.ToString("D"))] }).Class("cluster"));
         page.Add(new Card("states.change_title", [.. parts]));
     }
 
-    private static void Group(List<IComponent> parts, string titleKey, IReadOnlyList<string> paths)
+    private static void Group(List<IComponent> groups, string titleKey, IReadOnlyList<string> paths)
     {
-        if (paths.Count == 0) return;
-        parts.Add(new El(Tag.H3, new T(titleKey)));
-        parts.Add(new RowList(paths.Take(Shown).Select(p => (IComponent)new ListRow(new Lead(Ic.Folder), new Text(p), null))));
-        if (paths.Count > Shown) parts.Add(new Muted(new Counted("states.more", paths.Count - Shown)));
+        if (paths.Count > 0) groups.Add(new RowGroup(titleKey, [.. paths.Take(Shown).Select(p => new ListRow(null, new Text(p), null))]));
     }
 }

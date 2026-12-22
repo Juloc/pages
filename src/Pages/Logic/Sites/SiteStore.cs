@@ -20,9 +20,8 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
     /// <summary>Whether the person has a site in the bin that can still be restored ($2: the oldest moment it may have been deleted).</summary>
     public const string HasDeletedSql = "select exists (select 1 from sites where user_id = $1 and deleted_at > $2)";
 
-    /// <summary>The sites of the person in the bin that can still be restored, the one deleted last first.</summary>
-    public Task<List<(Guid Id, string Name, DateTimeOffset DeletedAt)>> ListDeletedAsync(Guid userId, DateTimeOffset now, CancellationToken ct = default) =>
-        db.QueryAsync("select id, name, deleted_at from sites where user_id = $1 and deleted_at > $2 order by deleted_at desc limit 200", r => (r.GetGuid(0), r.GetString(1), r.Time(2)), ct, userId, now - Bin.Keep);
+    /// <summary>The sites of the person in the bin that can still be restored, the one deleted last first ($2 as above). At most 100: the page draws them all.</summary>
+    public const string DeletedSql = "select id, name, deleted_at from sites where user_id = $1 and deleted_at > $2 order by deleted_at desc limit 100";
 
     public Task<Site?> FindAsync(Guid userId, Guid id, CancellationToken ct = default) =>
         db.FirstAsync(FindSql, Read, ct, userId, id);

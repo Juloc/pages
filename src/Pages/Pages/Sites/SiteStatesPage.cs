@@ -49,6 +49,7 @@ public sealed class SiteStatesPage(ReadSiteRow readSite, ReadRoute readRoute, Re
     public override void Define(PageBody page)
     {
         Frame(page, SiteTab.States);
+        Actions(page);
         if (_states.Count == 0)
         {
             page.Add(new EmptyState(Ic.Clock, "states.empty.title", "states.empty.text"));
@@ -61,7 +62,7 @@ public sealed class SiteStatesPage(ReadSiteRow readSite, ReadRoute readRoute, Re
     private IComponent Row(SiteState s)
     {
         IComponent end = s.Id == _newest
-            ? new Badge(Current.State == "published" ? "states.now_online" : "states.now", "accent")
+            ? new Badge(Current.State == "published" ? "states.now_online" : "states.now", Current.State == "published" ? "ok" : "info")
             : CanWrite
                 ? new PostButton(Root + "/states", "states.restore") { Kind = ButtonKind.Outline, IconName = Ic.Refresh, Fields = [("state", s.Id.ToString("D"))] }
                 : new Text("");

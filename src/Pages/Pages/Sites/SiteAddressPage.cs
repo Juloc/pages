@@ -38,6 +38,7 @@ public sealed class SiteAddressPage(ReadSiteRow readSite, ReadRoute readRoute, P
         Frame(page, SiteTab.Address);
         page.Add(new Card("sites.publishing", PublishParts()));
         page.Add(new Card("sites.settings", SettingsBody()));
+        Actions(page);
     }
 
     private IComponent[] PublishParts()

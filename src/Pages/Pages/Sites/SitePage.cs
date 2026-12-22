@@ -38,6 +38,6 @@ public sealed partial class SitePage(ReadSiteRow readSite, ReadSiteFiles readFil
     {
         Frame(page, SiteTab.Files);
         page.Add(new Card("app.files.title", FilesBody(Root)));
-        if (CanWrite) page.Add(new ActionBar(null, null, new LinkButton(Root + "/new-file", "files.new", ButtonKind.Primary) { IconName = Ic.Plus }));
+        Actions(page, new LinkButton(Root + "/new-file", "files.new", ButtonKind.Primary) { IconName = Ic.Plus });
     }
 }

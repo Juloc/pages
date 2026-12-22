@@ -35,11 +35,6 @@ public abstract class SiteTabPage(ReadSiteRow readSite, ReadRoute readRoute) : P
     private protected void Frame(PageBody page, SiteTab tab)
     {
         page.TitleOf(Current.Name).Back("/").Layout("narrow stack");
-        if (CanWrite)
-        {
-            page.Action(new LinkButton(Root + "/rename", "sites.rename", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true });
-            page.Action(new LinkButton(Root + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, IconOnly = true });
-        }
         var (badgeKey, badgeKind) = RouteWords.ListState(Current, Route.Automatic);
         IComponent? address = Current.State == "published" && Route.Host is { } host
             ? new El(Tag.A, new El(Tag.Code, new Text(host))).Set(Attr.Href, SiteAddress.Url(host)).Set(Attr.Target, "_blank").Set(Attr.Rel, "noopener noreferrer")
@@ -54,5 +49,14 @@ public abstract class SiteTabPage(ReadSiteRow readSite, ReadRoute readRoute) : P
             new NavLink(Root, "sites.tab.files", tab == SiteTab.Files, Ic.Folder),
             new NavLink(Root + "/states", "sites.tab.states", tab == SiteTab.States, Ic.Clock),
             new NavLink(Root + "/address", "sites.tab.address", tab == SiteTab.Address, Ic.Globe)));
+    }
+
+    /// <summary>The actions of the page in the base's action pill, the same on every tab; <paramref name="main"/> is the tab's own main action. What deletes stands in the menu of the pill.</summary>
+    private protected void Actions(PageBody page, IComponent? main = null)
+    {
+        if (!CanWrite) return;
+        var rename = new LinkButton(Root + "/rename", "sites.rename", ButtonKind.Quiet) { IconName = Ic.Edit };
+        var delete = new LinkButton(Root + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash };
+        page.Add(new ActionBar(null, null, main is null ? [rename, delete] : [main, rename, delete]));
     }
 }
