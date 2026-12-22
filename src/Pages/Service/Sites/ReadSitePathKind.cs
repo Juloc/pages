@@ -23,7 +23,7 @@ public sealed class ReadSitePathKind : Service<SitePath, PathKind>
                  when exists (select 1 from site_files f where f.site_id = s.id and f.path like $4 escape '\') then 'folder'
                  else 'none'
                end
-        from sites s where s.user_id = $1 and s.id = $2
+        from sites s where s.user_id = $1 and s.id = $2 and s.archived_at is null
         """;
 
     protected override async ValueTask<Result<PathKind>> Run(Call<SitePath> c)

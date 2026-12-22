@@ -256,6 +256,8 @@ public sealed partial class PipelineTests
         Assert.True(versions.HasContent(one));                     // a state uses it
 
         Ok(await Run(Svc<DeleteSite>(), site));
+        Assert.True(versions.HasContent(one));                     // the site is in the bin: its states stay
+        Assert.Equal(1, await Svc<SiteStore>().PurgeBinAsync(DateTimeOffset.UtcNow.AddDays(31)));
         Assert.Equal(0, await Svc<NpgsqlDataSource>().ScalarAsync<long>("select count(*) from site_versions where site_id = $1", default, site));
         Assert.False(versions.HasContent(one));
         Assert.Empty(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories));

@@ -15,6 +15,8 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step
 
+**2026-12-22 (branch `feat/ai-tools`, on top of `feat/site-versions`):** every action on one's sites is a tool of the base's door (ARCHITECTURE.md, "Tools for an AI"); `delete_site` moves a site to a bin for 30 days (migration 006, `RestoreSite`, `SiteBinWorker`), no step-up any more. No new page or button: a delete from the page has no way back in the interface yet, a delete by an AI is restored on "what my AI did". Not looked at in a browser.
+
 **2026-12-22 (branch `feat/site-versions`):** states of a site (migration 005, `SiteVersionStore`, `SiteRestorer`, tools `read_site_versions`, `read_site_change`, `undo_site_change`, `restore_site_version`; `replace_site_files` names its undo). No page yet (tab "Stände" is the next slice); not merged, not looked at in a browser, no real-disk volume test.
 
 **2026-12-15 (81ed809):** base 2.0.1-dev.30 (built by this chat in base, C-14); `PreviewButton` stopgap gone (`PostButton.NewTab`); ONE upload box that sends on choosing (files and folders; one folder alone is the site, several keep their names); limits in decimal bytes (the meter said 210 MB). Looked at locally at 375 and 1440, light and dark: upload sends and lists, preview form opens a new tab, download, row menu, state line. Not checked: a real OS folder drag; the live app (still 1.0.0-dev.1). Tests fake the step-up press through `RequestScope.ConfirmByButton` by reflection; ask base for a public test hook. Base look faults still open (toast covers the top while it shows).

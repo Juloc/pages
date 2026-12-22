@@ -209,8 +209,7 @@ public sealed partial class PipelineTests : IAsyncLifetime
         // another person's site is not found (DATA-03): the owner scope holds in every statement
         var other = Guid.NewGuid();
         Assert.Null(await Svc<SiteStore>().FindAsync(other, id));
-        // a delete of a site needs a fresh proof, and with it the site is gone
-        Refused(await Run(Svc<DeleteSite>(), id, confirmed: false), "stepup.needed");
+        // a deleted site is gone for every read (it lies in the bin, see PipelineTests.AiTools.cs)
         Ok(await Run(Svc<ReadSiteRow>(), id));
         Ok(await Run(Svc<DeleteSite>(), id));
         Refused(await Run(Svc<ReadSiteRow>(), id), "not_found");

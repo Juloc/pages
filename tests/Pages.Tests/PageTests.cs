@@ -345,18 +345,19 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
-    public async Task The_delete_dialog_names_its_purpose_so_one_press_with_the_form_token_deletes_and_a_post_without_it_does_not()
+    public async Task One_press_on_the_delete_question_with_the_form_token_deletes_and_a_post_without_it_does_not()
     {
         var id = await MakeSite("gone", "<p>x</p>");
         var url = $"/sites/{id:D}/delete";
         var html = await Text(await Page(url));
-        Assert.Contains("name=\"_confirms\" value=\"sites.delete\"", html);
+        Assert.Contains("30 days", html);
+        Assert.DoesNotContain("_confirms", html);                         // no step-up any more: the question is enough
         var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"_token\" value=\"([^\"]+)\"").Groups[1].Value;
         Assert.NotEmpty(token);
 
         HttpRequestMessage Press(bool withToken)
         {
-            var fields = new List<KeyValuePair<string, string>> { new("_confirms", "sites.delete") };
+            var fields = new List<KeyValuePair<string, string>>();
             if (withToken) fields.Add(new("_token", token));
             var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields) };
             req.Headers.Add("Cookie", SessionCookie);
@@ -369,7 +370,6 @@ public sealed partial class PipelineTests
         Assert.Equal(HttpStatusCode.Forbidden, (await _kit.Client.SendAsync(Press(false))).StatusCode);
         Ok(await Run(Svc<ReadSiteRow>(), id));
 
-        // one press with the token deletes, no confirm page
         var done = await _kit.Client.SendAsync(Press(true));
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
         Assert.Equal("/", done.Headers.Location!.OriginalString);
@@ -377,16 +377,11 @@ public sealed partial class PipelineTests
     }
 
     [Fact]
-    public async Task Deleting_a_site_asks_really_first_and_the_site_stays()
+    public async Task The_delete_question_names_the_site_and_another_person_finds_no_site()
     {
         var id = await MakeSite("keep", "<p>x</p>");
-        var asked = await PostForm($"/sites/{id:D}/delete");
-        // no press: the same page answers "Really?" (decision 762) with the purpose, and nothing is deleted
-        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
-        Assert.Contains("value=\"sites.delete\"", await asked.Content.ReadAsStringAsync());
-        Ok(await Run(Svc<ReadSiteRow>(), id));
-        // the question page names the site
         Assert.Contains("keep", await Text(await Page($"/sites/{id:D}/delete")));
+        Ok(await Run(Svc<ReadSiteRow>(), id));
         // another person's site is not found
         var (_, other) = await _kit.AddPersonAsync("other", "admin");
         var req = new HttpRequestMessage(HttpMethod.Get, $"/sites/{id:D}");

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
@@ -6,18 +7,20 @@ using Pages.Serving;
 
 namespace Pages.Sites;
 
-/// <summary>Deletes a site with its files. A step-up (AUTH-15): a deleted site cannot be brought back. The audit names the site.</summary>
-[NoTool("has a step-up")]
-public sealed class DeleteSite(SiteStore store, AuditStore audit) : Service<Guid, None>
+/// <summary>
+/// Deletes a site: it is off the net at once and lies in the bin for 30 days (<see cref="SiteStore.ArchiveAsync"/>), with its files and states; <see cref="RestoreSite"/> takes it back, after that it is deleted for good. No step-up
+/// (owner, 15 Dec: no "confirm it is you"; the page asks its short question). Dangerous: a tool call always asks. The audit names the site.
+/// </summary>
+[Tool]
+public sealed class DeleteSite(SiteStore store, AuditStore audit, TimeProvider time) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SitesWrite) { StepUp = "sites.delete" };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous, Restore = typeof(RestoreSite) };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {
-        var site = await store.FindAsync(c.UserId, c.In, c.Ct);
-        if (site is null || !await store.DeleteAsync(c.UserId, c.In, c.Ct)) return Error.NotFound();
-        c.Wrote();
-        await audit.AddAsync(c.Caller.Name, "site.delete", c.Client.Address, site.Name, c.Ct);
+        if (await store.ArchiveAsync(c.Tx, c.UserId, c.In, time.GetUtcNow(), c.Ct) is not { } name) return Error.NotFound();
+        c.Archive("site", c.In.ToString("D"), new JsonObject { ["id"] = c.In.ToString("D"), ["name"] = name });
+        await audit.AddAsync(c.Caller.Name, "site.delete", c.Client.Address, name, c.Ct);
         return new None();
     }
 }

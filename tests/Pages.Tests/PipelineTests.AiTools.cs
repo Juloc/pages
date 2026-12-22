@@ -1,5 +1,11 @@
 using System.Text.Json;
+using System.Net;
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
 using Base.Service;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Pages.Settings;
 using Pages.Sites;
 
@@ -168,5 +174,69 @@ public sealed partial class PipelineTests
         Assert.Equal(new PagesSettings("example.com", "look.example.com", "server.example.com:8091"), changed.Current);
         Assert.Equal(changed.Current, Ok(await Run(Svc<ReadPagesSettings>(), default)));
         Assert.Equal("", Ok(await Run(Svc<UpdatePagesSettings>(), new PagesSettings(null, null, ""))).Current.SitesTarget);
+    }
+
+    /// <summary>Runs the delete of a site as a tool call does (recorded, so it archives) and returns what the base keeps for the restore.</summary>
+    private async Task<AiArchived> DeleteAsATool(Guid site, Guid? person = null)
+    {
+        var journal = new AiChangeJournal();
+        await using var scope = _kit.App.Services.CreateAsyncScope();
+        var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        rs.SetClient(new ClientInfo("192.0.2.7", "test agent"));
+        rs.UseCaller(new Caller(person ?? _admin, "admin", "tester", Caller.DefaultLanguage, Caller.DefaultTheme, null, await SessionOf(person ?? _admin), "", false, null));
+        rs.NextWrite = new WriteHooks(Journal: journal);
+        var result = await rs.Run(Svc<DeleteSite>(), site, CancellationToken.None);
+        Assert.True(result.Ok, result.Error?.Code);
+        return Assert.Single(journal.Archives);
+    }
+
+    [Fact]
+    public async Task A_deleted_site_is_off_the_net_and_found_by_nothing_and_a_restore_brings_files_and_states_back()
+    {
+        await Settings("example.com", "preview.example.com");
+        var site = await MakeSite("blog", "<h1>here</h1>");
+        await Put(site, "img/a.bin", [1, 2, 3]);
+        await Publish(site);
+        var files = DiskHashes(site);
+        var states = (await States(site)).Select(v => v.Id).ToList();
+        Assert.Equal(HttpStatusCode.OK, (await Http("/", "blog.example.com", 8081)).StatusCode);
+
+        var archived = await DeleteAsATool(site);
+        Assert.Equal(HttpStatusCode.NotFound, (await Http("/", "blog.example.com", 8081)).StatusCode);
+        Refused(await Run(Svc<ReadSite>(), site), "not_found");
+        Refused(await Run(Svc<ReadSiteFiles>(), site), "not_found");
+        Refused(await Run(Svc<ReadSiteVersions>(), site), "not_found");
+        Refused(await Run(Svc<PublishSite>(), site), "not_found");
+        Refused(await Run(Svc<UndoSiteChange>(), states[0]), "not_found");
+        Assert.Empty(Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Items);
+        Refused(await Run(Svc<RestoreSite>(), archived, person: Guid.NewGuid()), "not_found");
+
+        Ok(await Run(Svc<RestoreSite>(), archived));
+        var back = Ok(await Run(Svc<ReadSite>(), site)).Site;
+        Assert.Equal(("blog", "draft"), (back.Name, back.State));
+        Assert.Equal(files, DiskHashes(site));
+        Assert.Equal(files, await IndexHashes(site));
+        Assert.Equal(states, (await States(site)).Select(v => v.Id).ToList());
+        Refused(await Run(Svc<RestoreSite>(), archived), "not_found");       // it is not in the bin any more
+    }
+
+    [Fact]
+    public async Task A_deleted_name_is_free_and_after_30_days_the_site_and_its_contents_are_gone()
+    {
+        var old = await MakeSite("blog", "<h1>old</h1>");
+        await Put(old, "index.html", "<h1>changed</h1>");                     // a kept content
+        var archived = await DeleteAsATool(old);
+        var again = await MakeSite("blog", "<h1>new</h1>");
+        Refused(await Run(Svc<RestoreSite>(), archived), "name_taken");
+
+        var store = Svc<SiteStore>();
+        Assert.Equal(0, await store.PurgeBinAsync(DateTimeOffset.UtcNow.AddDays(29)));
+        Assert.Equal(1, await store.PurgeBinAsync(DateTimeOffset.UtcNow.AddDays(31)));
+        var db = Svc<NpgsqlDataSource>();
+        Assert.Equal(0, await db.ScalarAsync<long>("select count(*) from sites where id = $1", default, old));
+        Assert.Equal(0, await db.ScalarAsync<long>("select count(*) from site_versions where site_id = $1", default, old));
+        Assert.False(Directory.Exists(Svc<SiteFolders>().Of(old)));
+        Assert.DoesNotContain(Directory.EnumerateFiles(Svc<SiteFolders>().Versions, "*", SearchOption.AllDirectories), f => File.ReadAllText(f) == "<h1>old</h1>");
+        Ok(await Run(Svc<ReadSiteRow>(), again));
     }
 }
