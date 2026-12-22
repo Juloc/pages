@@ -43,10 +43,10 @@ public sealed class SitesWidget(ReadSitesGlance read) : Widget
             return ToPages(online, new El(Tag.Div, problems).Class("cluster"));
         }
 
-        // the head's link is stretched over the whole tile (media-link), the rows lie above it (dd)
+        // the head's link is stretched over the whole tile (media-link), the rows lie above it (dd), each row a link of its own without the look of a text link (media-link)
         var parts = new List<IComponent> { Open(new El(Tag.A, new T("nav.sites")).Class("media-link").Class("rm"), "/") };
         foreach (var site in _glance.Last)
-            parts.Add(Open(new El(Tag.A, new El(Tag.Span, new Text(site.Name)).Class("g").Class("rn"), State(site)).Class("line").Class("dd"), "/sites/" + site.Id.ToString("D")));
+            parts.Add(Open(new El(Tag.A, new El(Tag.Span, new Text(site.Name)).Class("g").Class("rn"), State(site)).Class("line").Class("dd").Class("media-link"), "/sites/" + site.Id.ToString("D")));
         return new El(Tag.Div, [.. parts]).Class("wg-link");
     }
 

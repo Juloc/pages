@@ -102,7 +102,7 @@ public class SitesWidgetTests
         Assert.Contains("Zertifikat fehlt", wide);
         Assert.Contains("Online, Route fehlt", wide);
         Assert.Contains("Entwurf", wide);
-        Assert.Equal(3, Regex.Matches(wide, "<a class=\"line dd\" href=\"/sites/[0-9a-f-]{36}\" target=\"_blank\"").Count);
+        Assert.Equal(3, Regex.Matches(wide, "<a class=\"line dd media-link\" href=\"/sites/[0-9a-f-]{36}\" target=\"_blank\"").Count);
         Assert.Contains("class=\"media-link rm\" href=\"/\" target=\"_blank\"", wide);
     }
 
