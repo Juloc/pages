@@ -165,6 +165,7 @@ app.files.drop_hint = Eine Datei höchstens 50 MB.
 files.field.text = Der Text der Datei
 files.editor_empty = Eine leere Datei.
 files.upload_failed = Das Hochladen wurde angehalten
+files.upload_nothing = Nichts wurde geändert.
 files.upload_stopped_after = Vorher hochgeladen: {n}. Es hielt an bei {path}.
 err.not_editable = Diese Datei lässt sich hier nicht bearbeiten: nur eine Textdatei bis 2 MB.
 err.upload.none = Es wurde keine Datei gewählt.

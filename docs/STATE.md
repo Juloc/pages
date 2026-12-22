@@ -15,6 +15,8 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step
 
+**2026-12-22 (branch `feat/zip-upload`):** one ZIP on the upload box is unpacked (base `ZipFiles`, `FileDrop.Zip`), all or nothing: `SiteUpload.AllOrNothing` holds the files against the site's limits and names before the first write. Caps as for a folder (500 files, depth 10), 50 MB a file, 200 MB in all. Base hides the drop's hint lines on phones and narrow screens, so ZIP is not named there. A request cancelled while files are being written leaves those written (one state, undo takes them back). Not merged, not live.
+
 **2026-12-22 (branch `feat/qr-and-404`):** a site's own `404.html` (status 404, sites port and preview); the tab Address says whether there is one and shows base's QR code of a published address (`PanelRow`); `read_site` answers `ownNotFoundPage`. Looked at with `walk-gh` at 375 and 1440, light and dark. Not merged, not live.
 
 **2026-12-22 (branch `feat/site-tiles`):** the start page shows the sites as tiles (`SiteTile`, draft B of the owner). Migration 007: a state keeps who made it (`site_versions.actor`: page, script, ai); older tool states show only the time, and an AI with an access token counts as a script. Missing in base: a card grid that takes as many tiles as fit (`WidgetGrid` gives 1 or 2 columns) and a card with a stretched link (used: `media-link` and `dd`). Left out: the menu of a tile and the switch to a table (base part). Not merged, not live.

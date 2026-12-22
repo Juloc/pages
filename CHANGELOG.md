@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.1)
 
+- New: drop or choose one ZIP file in a site's upload box and its files arrive with their folders, as if you had chosen the folder. A ZIP that does not fit changes nothing.
 - New: a site can have its own page for wrong addresses: upload a file named `404.html`. The tab Address says whether there is one.
 - New: the tab Address of a published site shows its address as a QR code.
 - Changed: the start page shows your sites as tiles: state, name, address (a click opens the website in a new tab once it is online), space and number of files, and when the files were last changed, on the page, by a script or by an AI.
