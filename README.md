@@ -6,7 +6,7 @@ Pages keeps small static websites: give a site a name, put its files in, look at
 
 ## What it does
 
-- **A site in minutes.** Give it a name, upload files or a whole folder, and edit small text files right in the browser. The size and the file limits are always in view.
+- **A site in minutes.** Give it a name, upload files, a whole folder or a ZIP file, and edit small text files right in the browser. The size and the file limits are always in view.
 - **Update from a script.** Replace all files of a site from a script on a server with a key, no browser needed (you free it once in Settings).
 - **Nothing gets lost.** Every change of a site's files keeps the state before: look at what changed and bring a state back with one press. A deleted site can be restored for 30 days.
 - **Drafts stay private.** A draft is seen by you alone, through a preview link that works once and for a short time.

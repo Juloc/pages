@@ -17,7 +17,7 @@ public sealed partial class SitePage
             parts.Add(new Meter(Current.Files, SiteLimits.MaxFiles) { LabelKey = "files.count", TextKey = "files.count_text", Tone = Tone(Current.Files, SiteLimits.MaxFiles) });
         parts.Add(new El(Tag.P, new T("files.limits")).Class("muted"));
         if (CanWrite)
-            parts.Add(new FileDrop(address + "/upload", "files") { FilesAndFolder = true, SendOnChoose = true, Id = "drop", HintKey = "app.files.drop_hint", SubmitKey = "app.files.upload" });
+            parts.Add(new FileDrop(address + "/upload", "files") { FilesAndFolder = true, Zip = true, SendOnChoose = true, Id = "drop", HintKey = "app.files.drop_hint", SubmitKey = "app.files.upload" });
         Column<SiteFile>[] columns =
         [
             new("files.col.path", static (ref Html h, SiteFile f) => h.Text(f.Path)) { Wrap = true, Link = (ref Html h, SiteFile f) => h.Set(Attr.Href, address + (CanEdit(f) ? "/edit" : "/download") + "?path=" + Uri.EscapeDataString(f.Path) + SiteBack.Extra(_after)) },
