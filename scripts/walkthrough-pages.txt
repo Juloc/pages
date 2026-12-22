@@ -2,7 +2,13 @@
 # "{{select ...}}" is replaced by the first value of that query against the throwaway database. The edit page and the download need the file on disk, which the seed does not make: tests/Pages.Tests/PageTests.cs asks them.
 /sites/new
 /sites/{{select id from sites where name = 'blog'}}
+/sites/{{select id from sites where name = 'blog'}}/states
+/sites/{{select id from sites where name = 'blog'}}/states/00000000-0000-7000-8000-0000000c0002
+/sites/{{select id from sites where name = 'blog'}}/address
 /sites/{{select id from sites where name = 'shop-for-everything-and-more-today'}}
+/sites/{{select id from sites where name = 'shop-for-everything-and-more-today'}}/address
+/sites/{{select id from sites where name = 'recipes'}}/states
+/deleted
 /sites/{{select id from sites where name = 'photo-album'}}
 /sites/{{select id from sites where name = 'many-files'}}
 /sites/{{select id from sites where name = 'many-files'}}?after=img%2Fphoto-040.jpg

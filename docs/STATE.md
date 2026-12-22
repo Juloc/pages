@@ -15,6 +15,8 @@ Every session updates this page at the end of its work. Short on purpose; the fu
 
 ## Next step
 
+**2026-12-22 (branch `feat/site-tabs`, on top of `feat/ai-tools`):** the page of a site has the tabs files (`/sites/{id}`), states (`/sites/{id}/states`, one state under `/states/{state}`) and address (`/sites/{id}/address`); deleted sites under `/deleted`; `SitePage.css` is gone. Base has no text diff part used yet: a state lists paths only. Looked at with the walkthrough at 375 and 1440; not merged, not live.
+
 **2026-12-22 (branch `feat/ai-tools`, on top of `feat/site-versions`):** every action on one's sites is a tool of the base's door (ARCHITECTURE.md, "Tools for an AI"); `delete_site` moves a site to a bin for 30 days (migration 006, `RestoreSite`, `SiteBinWorker`), no step-up any more. No new page or button: a delete from the page has no way back in the interface yet, a delete by an AI is restored on "what my AI did". Not looked at in a browser.
 
 **2026-12-22 (branch `feat/site-versions`):** states of a site (migration 005, `SiteVersionStore`, `SiteRestorer`, tools `read_site_versions`, `read_site_change`, `undo_site_change`, `restore_site_version`; `replace_site_files` names its undo). No page yet (tab "Stände" is the next slice); not merged, not looked at in a browser, no real-disk volume test.
