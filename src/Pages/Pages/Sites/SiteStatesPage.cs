@@ -64,7 +64,7 @@ public sealed class SiteStatesPage(ReadSiteRow readSite, ReadRoute readRoute, Re
         IComponent end = s.Id == _newest
             ? new Badge(Current.State == "published" ? "states.now_online" : "states.now", Current.State == "published" ? "ok" : "info")
             : CanWrite
-                ? new PostButton(Root + "/states", "states.restore") { Kind = ButtonKind.Outline, IconName = Ic.Refresh, Fields = [("state", s.Id.ToString("D"))] }
+                ? new El(Tag.Span, new PostButton(Root + "/states", "states.restore") { Kind = ButtonKind.Outline, IconName = Ic.Refresh, Fields = [("state", s.Id.ToString("D"))] }).Class("row-end")     // base's row end: the row stays one line, its text wraps
                 : new Text("");
         var title = new El(Tag.A, new Moment(s.At)).Set(Attr.Href, Root + "/states/" + s.Id.ToString("D"));
         return new ListRow(new Lead(Ic.Clock), title, new StateWords.Summary(s.Via, s.Added, s.Changed, s.Removed), end);

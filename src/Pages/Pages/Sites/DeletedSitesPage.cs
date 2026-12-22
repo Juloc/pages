@@ -30,6 +30,6 @@ public sealed class DeletedSitesPage(ReadDeletedSites read) : Page
             return;
         }
         page.Add(new Card(null, new RowList(_sites.Select(s => (IComponent)new ListRow(new Lead(Ic.Trash), new Text(s.Name), new Counted("sites.deleted.days", s.DaysLeft),
-            new PostButton($"/deleted/{s.Id:D}/restore", "sites.deleted.restore") { Kind = ButtonKind.Outline, IconName = Ic.Refresh })))));
+            new El(Tag.Span, new PostButton($"/deleted/{s.Id:D}/restore", "sites.deleted.restore") { Kind = ButtonKind.Outline, IconName = Ic.Refresh }).Class("row-end"))))));
     }
 }
