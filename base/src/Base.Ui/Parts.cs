@@ -158,12 +158,26 @@ public sealed class Badge : IComponent
     public static void CategoryText(ref Html h, string text, int cat, bool guess = false) => Write(ref h, null, text ?? throw new ArgumentNullException(nameof(text)), PartWords.Category(cat), null, false, guess, true);
 
     /// <summary>The warn tone (<c>badge warn</c>) with a chosen icon, for the tags of the update parts: no <see cref="BadgeKind"/> writes this class (the <c>warn</c> of 0.x is <c>gone</c>), and no other badge changes.</summary>
-    internal static void WarnTone(ref Html h, string textKey, string icon)
+    internal static void WarnTone(ref Html h, string textKey, string icon) => Tagged(ref h, "warn", icon, textKey, false);
+
+    /// <summary>A tag of an update part with a chosen tone class and icon; <paramref name="titled"/> gives it its word as the tooltip.</summary>
+    internal static void Tagged(ref Html h, string tone, string icon, string textKey, bool titled)
     {
         h.Gap();
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class("warn"u8);
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class(tone); if (titled) h.AttrT(Attr.Title, textKey);
         Icon.Write(ref h, icon);
         h.T(textKey);
+        h.Close(Tag.Span);
+        h.Gap();
+    }
+
+    /// <summary>A large tag (<c>badge lg</c>) with a chosen icon, for the facts of an updates page (<see cref="UpdateFacts"/>); <paramref name="n"/> fills <c>{n}</c> of the words.</summary>
+    internal static void Large(ref Html h, string tone, string icon, string textKey, int? n)
+    {
+        h.Gap();
+        h.Open(Tag.Span); h.Class("badge"u8); h.Class("lg"u8); h.Class(tone);
+        Icon.Write(ref h, icon);
+        if (n is { } count) h.T(textKey, ("n", count)); else h.T(textKey);
         h.Close(Tag.Span);
         h.Gap();
     }
