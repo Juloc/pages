@@ -32,6 +32,15 @@ internal sealed record ShownPages(BasePageSet Set);
 public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
 {
     /// <summary>
+    /// The name a person reads, per language (decision 994), e.g. <c>new Localized("Machines", "Rechner")</c>. Null (the default): <see cref="Name"/> everywhere, nothing changes. <see cref="Name"/> stays the one name of the app where it is an identity or no person's language
+    /// is known (authenticator and passkey issuer, logs, history, the tool door, the connect ask, the service worker, file names). Each text is checked at start like <see cref="Name"/>.
+    /// </summary>
+    public Localized? LocalName { get; init; }
+
+    /// <summary>The name in a language (the page's): the local name of that language, else <see cref="Name"/>.</summary>
+    public string NameFor(string lang) => lang switch { "en" => LocalName?.En, "de" => LocalName?.De, _ => null } ?? Name;
+
+    /// <summary>
     /// The languages of the app (decision 561): German and English, which stay complete in every texts file. An app adds one (<c>"id"</c>) here and ships <c>texts/id.txt</c> with the keys it has a translation for: a key that file lacks reads as English, and
     /// the app stops at start when it lists a language without that file. The person's choice, the language cookie and the browser's <c>Accept-Language</c> pick only among these. Each language needs the text <c>lang.&lt;code&gt;</c> (its own name) in de and en.
     /// </summary>
@@ -60,6 +69,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// Null (the default): no step.
     /// </summary>
     public Func<IReadOnlyList<string>, CancellationToken, Task>? BeforeMigrations { get; init; }
+
+    /// <summary>
+    /// A step of the app that runs at every start right after the migrations, before the base looks whether anybody can sign in: an app brings its people in here, so the first setup code is logged only when there is still nobody.
+    /// It runs outside the lock of the migrations and before the emergency access is looked at. An exception stops the start, so a step that always throws closes that way back too. Null (the default): no step.
+    /// </summary>
+    public Func<Task>? AfterMigrations { get; init; }
 
     /// <summary>
     /// An own schema for everything the base and the app's migrations create: the history table, the accounts, the settings and the app's own scripts. Null (the default) leaves things as they were: the schema of the connection (<c>public</c>).
@@ -149,6 +164,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool ErrorReports { get; init; } = true;
 
+    /// <summary>
+    /// A person of the hub whom this app does not know is asked first whether they have an account here, so that no empty twin of an older account is made (<see cref="IHubJoinProof"/> and docs/SIGN-IN-WITH-HUB.md). For an app whose accounts are not all joined yet. Off by default: then such a person is made at once, unless the
+    /// browser already proves an account that can be joined (then the app asks that one question).
+    /// </summary>
+    public bool HubAsksFirst { get; init; }
+
     /// <summary>The app's own settings (the base brings language, light or dark and the trusted proxies).</summary>
     public IReadOnlyList<SettingRule> Settings { get; init; } = [];
 
@@ -231,6 +252,9 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// </summary>
     public bool ActionsDock { get; init; } = true;
 
+    /// <summary>With <see cref="AppFrame.TopBar"/>: on a phone the bar holds only the app's name, the page's own slot and the person; the bell, the settings and the administration are lines of the person's menu there (decision 982). Off by default.</summary>
+    public bool CalmPhoneBar { get; init; }
+
     /// <summary>
     /// The app's own bar at the bottom of the frame, made for each page: on a phone one plate with the places, on a wide screen a floating plate over the content. The frame writes it <c>hidden</c> inside
     /// <c>&lt;div class="frame-bar" data-keep="frame"&gt;</c>; the app's script shows it (takes <c>hidden</c> away) and, while the bar must live on over a page change (sound), sets <c>data-keep-on</c> on that element:
@@ -291,6 +315,13 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// frames one). An iPhone does not know it. Off by default: every other app stays as it is.
     /// </summary>
     public bool KeyboardResizes { get; init; }
+
+    /// <summary>
+    /// On a phone the app behaves like an installed app (decision 996): the page cannot be zoomed (viewport, <c>touch-action</c> and, for an iPhone, the gesture events), a field has at least 16 px where the pointer is coarse (so an iPhone does not zoom into it),
+    /// and the surface (bars, titles, tiles, keys, menus) cannot be selected while content and fields can. A part that zooms by itself is marked <c>data-zoom</c>; text of the app that must stay selectable gets the class <c>selectable</c>.
+    /// It takes a person's zoom away on purpose, so it is off by default and only an app that chooses it has it.
+    /// </summary>
+    public bool AppTouch { get; init; }
 
     /// <summary>
     /// Extra origins the browser may connect to (<c>fetch</c>, WebSocket) beside the app itself, e.g. the owner's own password server that a vault in the browser talks to directly (SEC-02, decision 450). Asked for EVERY request, so the app returns a value it
