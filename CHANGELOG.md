@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.1)
 
+- The newest shared base (2.0.1-dev.135): one look with the other apps, back leads where you came from, and a refused permission says why.
 - New: drop or choose one ZIP file in a site's upload box and its files arrive with their folders, as if you had chosen the folder. A ZIP that does not fit changes nothing.
 - New: a site can have its own page for wrong addresses: upload a file named `404.html`. The tab Address says whether there is one.
 - New: the tab Address of a published site shows its address as a QR code.
