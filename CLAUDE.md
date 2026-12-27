@@ -1,13 +1,35 @@
-# pages: working rules
+# Pages: start here
 
-An app of the owner's family for mini-sites: small static websites, each a name plus a folder of files. Built on the shared base of the app family. base version: **2.0.1-dev.135** (the copy in `base/`). The owner's ground rules apply on top (the agent rules; on the owner's machine they load from `~/.claude/CLAUDE.md`).
+Keeps a person's small static websites: put files in, look at the draft, publish it under its own address.
 
-**Before any work in this repository read `docs/WORKING-RULES.md` (the full rules and the map) and `docs/STATE.md`. Look rules up by number in `base/RULES-INDEX.md` when it exists, else `grep -n 'RULE-ID' base/RULES.md`; never read RULES.md, GUIDE.md or DECISIONS.md whole.**
+Built on the shared framework. base version: **2.0.1-dev.135** (the copy in `base/`, never edited here).
 
-- The sites are public, the app is not: a served site can never reach the app's own API, sessions or other sites.
-- Nothing private in the repository (SEC-06): no real domain, address, host name or account; examples use example.com. Never type a real password.
-- `base/` is a copy and is never edited here (CODE-07); changes go through the base repository and `scripts/sync-base.sh`.
-- No new packages, no build step in the browser, no variables in the Compose file (CODE-02, CODE-06, OPS-02).
-- Verify by running (TEST-02) and say what was not checked.
-- Report to the owner in German, short; files in English.
-- Chats commit, push and merge into `dev` on their own (agent rules C-04). Releases (`dev` into `main`, tag, GitHub Release) and the deployment need the owner's yes.
+**Read first:** [base/START.md](base/START.md) (how an app is built; until this copy has it, [base/RULES-INDEX.md](base/RULES-INDEX.md)), then [docs/STATE.md](docs/STATE.md) (what runs, what is open).
+
+## Special here
+
+- The sites are public, the app is not: a served site never reaches the app's API, sessions or other sites (own origin per site, strict headers); the port split comes first in the pipeline.
+- `src/Pages/Serving` is its own small pipeline (sites port 8081 and preview host), branched before `UseBase`.
+- Sites are precious: commit in the database before moving files, never lose a file on a rename; an update takes a backup of the volume, never `down -v`.
+- `deploy/stack` keeps the volume layout with its password file of the running stack.
+- The route of a site at the proxy is made by the app; a hand-set route shows as "route missing".
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `src/Pages/Serving` | public serving and previews |
+| `src/Pages/Logic/Sites` | files, versions, publishing |
+| `src/Pages/Logic/Proxy`, `src/Pages/Integrations/Proxy` | routes at the proxy |
+| `src/Pages/Service` | one class per operation, also the AI tools |
+| `src/Pages/Workers` | route job, bin |
+| `deploy/stack` | the production stack |
+| `store/install.json` | the store entry |
+
+## Look up when needed
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): design and security borders
+- [docs/DECISIONS.md](docs/DECISIONS.md): why things are as they are
+- [docs/SCOPE.md](docs/SCOPE.md): what Pages is and is not
+- [docs/AI-SITES.md](docs/AI-SITES.md): site kit and AI builder, not built
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): build and test (`scripts/test.sh`)
