@@ -12,7 +12,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class DeleteSiteFile(SiteStore store, SiteFileStore files) : Service<SitePath, FileChange>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous, GoesOut = true };
 
     protected override Error? Validate(SitePath input) => SitePaths.Normalize(input.Path) is null ? ReadSiteFile.PathInvalid : null;
 

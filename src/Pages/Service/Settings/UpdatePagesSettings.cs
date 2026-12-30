@@ -15,7 +15,7 @@ namespace Pages.Settings;
 [Tool]
 public sealed class UpdatePagesSettings(PagesSettingsStore store, SiteDirectory directory, AuditStore audit) : Service<PagesSettings, SettingsChange>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SettingsWrite) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SettingsWrite) { Danger = Danger.Dangerous, GoesOut = true };
 
     private static string Clean(string? v) => (v ?? "").Trim().ToLowerInvariant();
 

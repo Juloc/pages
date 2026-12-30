@@ -2,6 +2,7 @@ using Base.Accounts;
 using Base.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Pages.Proxy;
+using Pages.Serving;
 using Pages.Settings;
 using Pages.Sites;
 
@@ -58,6 +59,21 @@ public sealed partial class PipelineTests
         Assert.False(refused.Ok);
         Assert.Equal([id], await store.IdsOfAsync(other));
         Assert.True(Directory.Exists(kit.App.Services.GetRequiredService<SiteFolders>().Of(id)));
+    }
+
+    [Fact]
+    public async Task Blocking_a_person_ends_their_preview_links()
+    {
+        var (other, _) = await _kit.AddPersonAsync("leaver", "admin");
+        var theirs = Ok(await Run(Svc<CreateSite>(), new SiteRequest("theirs"), person: other)).Id;
+        var mine = await MakeSite("mine", "<p>mine</p>");
+        var previews = Svc<IPreviewStore>();
+        var (gone, kept) = (await previews.CreateLinkAsync(theirs, default), await previews.CreateLinkAsync(mine, default));
+
+        Ok(await Run(Svc<BlockPerson>(), new BlockInput(other, true)));
+
+        Assert.Null(await previews.RedeemLinkAsync(gone, default));
+        Assert.NotNull(await previews.RedeemLinkAsync(kept, default));
     }
 
     [Fact]

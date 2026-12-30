@@ -10,7 +10,7 @@ namespace Pages.Sites;
 [Tool(Main = true)]
 public sealed class PublishSite(SiteStore store, PagesSettingsStore settings, AuditStore audit) : Service<Guid, Site>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous, GoesOut = true };
 
     protected override async ValueTask<Result<Site>> Run(Call<Guid> c)
     {
@@ -25,7 +25,7 @@ public sealed class PublishSite(SiteStore store, PagesSettingsStore settings, Au
 [Tool]
 public sealed class UnpublishSite(SiteStore store, AuditStore audit) : Service<Guid, Site>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite);
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { GoesOut = false };
 
     protected override async ValueTask<Result<Site>> Run(Call<Guid> c)
     {

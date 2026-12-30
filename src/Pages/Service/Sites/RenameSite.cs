@@ -13,7 +13,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class RenameSite(SiteStore store, PagesSettingsStore settings, AuditStore audit) : Service<RenameRequest, RenamedSite>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite);
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { GoesOut = true };
 
     protected override async ValueTask<Result<RenamedSite>> Run(Call<RenameRequest> c)
     {

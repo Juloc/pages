@@ -14,7 +14,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class DeleteSite(SiteStore store, AuditStore audit, TimeProvider time) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous, Restore = typeof(RestoreSite) };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous, Restore = typeof(RestoreSite), GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

@@ -11,7 +11,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class SetSiteExternal(SiteStore store, AuditStore audit) : Service<ExternalSwitch, Site>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Danger = Danger.Dangerous, GoesOut = true };
 
     protected override async ValueTask<Result<Site>> Run(Call<ExternalSwitch> c)
     {

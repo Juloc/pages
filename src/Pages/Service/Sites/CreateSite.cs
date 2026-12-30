@@ -12,7 +12,7 @@ public sealed class CreateSite(SiteStore store, PagesSettingsStore settings) : S
     // the name is checked in Run (the refused names come from the settings: a read)
 {
     // Write: a tool's call writes its history line in this transaction; the store keeps its own connection and makes the folder with the row
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite);
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { GoesOut = false };
 
     protected override async ValueTask<Result<Site>> Run(Call<SiteRequest> c)
     {

@@ -10,7 +10,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class AskRouteAgain(SiteStore store, RouteStore routes, ProxySettingsStore proxy, RouteSignal signal, AuditStore audit, RouteViews views) : Service<Guid, RouteInfo>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite);
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { GoesOut = true };
 
     protected override async ValueTask<Result<RouteInfo>> Run(Call<Guid> c)
     {

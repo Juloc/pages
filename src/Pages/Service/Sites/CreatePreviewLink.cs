@@ -10,7 +10,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class CreatePreviewLink(SiteStore store, PagesSettingsStore settings, IPreviewStore previews) : Service<Guid, PreviewLink>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite);
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { GoesOut = true };
 
     protected override async ValueTask<Result<PreviewLink>> Run(Call<Guid> c)
     {

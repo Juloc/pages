@@ -10,7 +10,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class MoveSiteFile(SiteStore store, SiteFileStore files) : Service<MoveRequest, FileChange>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange) };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange), GoesOut = false };
 
     protected override Error? Validate(MoveRequest input) => SitePaths.Normalize(input.From) is null || SitePaths.Normalize(input.To) is null ? ReadSiteFile.PathInvalid : null;
 

@@ -13,7 +13,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class RestoreSiteVersion(SiteVersionStore versions, SiteRestorer restorer) : Service<RestoreVersion, BackOutcome>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange) };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange), GoesOut = false };
 
     protected override async ValueTask<Result<BackOutcome>> Run(Call<RestoreVersion> c)
     {

@@ -14,7 +14,7 @@ namespace Pages.Sites;
 [Tool]
 public sealed class WriteSiteFiles(SiteStore store, SiteFileStore files) : Service<ReplaceFiles, FilesWritten>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange) };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange), GoesOut = false };
 
     protected override async ValueTask<Result<FilesWritten>> Run(Call<ReplaceFiles> c)
     {

@@ -78,6 +78,7 @@ public static class PagesHost
         builder.Services.AddSingleton<RouteViews>();
         builder.Services.AddSingleton<SiteStore>();
         builder.Services.AddSingleton<SiteVersionStore>();
+        builder.Services.AddSingleton<IAccessEnding, PreviewsEnding>();
         builder.Services.AddSingleton<SiteFileStore>();
         builder.Services.AddSingleton<SiteRestorer>();
         // the same default as the base (OPS-02): without BASE_DB the service db of the stack

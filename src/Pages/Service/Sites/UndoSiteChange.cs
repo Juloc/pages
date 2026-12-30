@@ -14,7 +14,7 @@ namespace Pages.Sites;
 [Tool(Main = true)]
 public sealed class UndoSiteChange(SiteVersionStore versions, SiteRestorer restorer) : Service<Guid, BackOutcome>
 {
-    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange) };
+    public override ServiceInfo Info => new(Op.Write, PagesHost.Perm.SitesWrite) { Undo = typeof(UndoSiteChange), GoesOut = false };
 
     protected override async ValueTask<Result<BackOutcome>> Run(Call<Guid> c)
     {

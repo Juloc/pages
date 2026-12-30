@@ -11,7 +11,7 @@ namespace Pages.Settings;
 [Tool]
 public sealed class TestProxy(IProxyClient client, ProxySettingsStore settings, ProxyStatus status, RouteSignal signal) : Service<None, ProxyTestDto>
 {
-    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SettingsWrite);
+    public override ServiceInfo Info => new(Op.Execute, PagesHost.Perm.SettingsWrite) { GoesOut = false };
 
     protected override async ValueTask<Result<ProxyTestDto>> Run(Call<None> c)
     {
