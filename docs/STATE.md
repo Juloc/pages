@@ -1,18 +1,17 @@
 # State
 
-As of 27 Dec 2026.
+Version 1.0.1-dev.13 (`Directory.Build.props`).
 
-## What runs
+## What works
 
-- v1.0.1-dev.5, since 26 Dec 2026.
-- Sites and files (upload also as ZIP), publish, previews, tiles, saved states of a site, own 404 page, QR code, AI tools and replacing a site's files from a script.
+- Sites and files (upload also as ZIP), publish with the route at the proxy, previews, tiles, saved states of a site, own 404 page, QR code, AI tools and replacing a site's files from a script.
 
 ## Open
 
 - One live site showed "route missing" (its route was set by hand at the proxy).
+- A backup reported "not readable" for Pages.
 - Ask base about general helpers for `HostMemory` and `SingleFlight`.
-- A backup that reports "not readable" for Pages.
-- Site kit and AI builder (`docs/AI-SITES.md`), not built.
+- Site kit and AI builder ([AI-SITES.md](AI-SITES.md)), not built.
 
 ## Not checked
 
