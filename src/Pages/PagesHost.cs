@@ -77,7 +77,6 @@ public static class PagesHost
         builder.Services.AddSingleton<PagesSettingsStore>();
         builder.Services.AddSingleton<RouteViews>();
         builder.Services.AddSingleton<SiteStore>();
-        builder.Services.AddSingleton<IPersonDeleting, PersonSitesCleanup>();
         builder.Services.AddSingleton<SiteVersionStore>();
         builder.Services.AddSingleton<SiteFileStore>();
         builder.Services.AddSingleton<SiteRestorer>();
@@ -118,6 +117,7 @@ public static class PagesHost
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
+        await ClearLeftoversAsync(app);   // before the repair, which would keep the folder of a deleted person's site in quarantine
         await SiteRepair.RunAsync(app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(), app.Services.GetRequiredService<SiteFolders>(), app.Services.GetRequiredService<TimeProvider>(), app.Logger);
         // the clean-up of the states: old states of every site, and kept contents no state uses (older than an hour, so a change that is running now is never touched)
         await app.Services.GetRequiredService<SiteVersionStore>().SweepAsync(TimeSpan.FromHours(1));
@@ -125,8 +125,16 @@ public static class PagesHost
         app.Services.GetRequiredService<WriteNotifier>().Subscribe(done =>
         {
             if (done.Service == typeof(DeleteSite) || done.Service == typeof(RestoreSite)) app.Services.GetRequiredService<SiteStore>().Changed();
+            // a person is gone, for good: what their sites left behind goes now (the worker of the bin tries again if this fails)
+            if (done.Service == typeof(DeletePerson)) _ = ClearLeftoversAsync(app);
         });
         await app.StartAsync();
+    }
+
+    private static async Task ClearLeftoversAsync(WebApplication app)
+    {
+        try { await app.Services.GetRequiredService<SiteStore>().ClearLeftoversAsync(app.Lifetime.ApplicationStopping); }
+        catch (Exception e) { app.Logger.LogWarning("What the sites of a deleted person left behind could not be cleared ({Kind}); it is tried again in an hour.", e.GetType().Name); }
     }
 }
 

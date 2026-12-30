@@ -25,6 +25,7 @@ public sealed partial class PipelineTests
         Assert.True(Directory.Exists(folders.Of(theirs)));
 
         Ok(await Run(Svc<DeletePerson>(), new DeletePersonInput(other)));
+        await Svc<SiteStore>().ClearLeftoversAsync();          // also waits for the clearing the delete itself started
 
         Assert.False(Directory.Exists(folders.Of(theirs)));
         Assert.False(Directory.Exists(folders.Of(theirs2)));
@@ -32,6 +33,31 @@ public sealed partial class PipelineTests
         Assert.Equal(["theirs.example.com"], await Removals());
         Assert.Equal(["mine"], Ok(await Run(Svc<ReadSites>(), new SitesQuery(null, 30))).Page.Items.Select(s => s.Name).ToArray());
         Assert.Empty(await Svc<SiteStore>().IdsOfAsync(other));
+    }
+
+    private sealed class Refuses : IPersonDeleting
+    {
+        public IReadOnlyList<PersonDeleteChoice> Choices(Guid personId) => [];
+        public ValueTask<string?> VetoAsync(Guid personId, Caller admin, CancellationToken ct) => ValueTask.FromResult<string?>("test.no");
+        public Task OnDeletedAsync(Guid personId, string chosenKey, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_refused_deletion_keeps_the_persons_sites()
+    {
+        await using var kit = await AppKit.StartAsync(background: false, configure: b => b.Services.AddSingleton<IPersonDeleting, Refuses>());
+        var (other, _) = await kit.AddPersonAsync("stays", "admin");
+        var store = kit.App.Services.GetRequiredService<SiteStore>();
+        var id = (await store.CreateAsync(other, "kept")).Value!.Id;
+        using var scope = kit.App.Services.CreateScope();
+
+        var people = scope.ServiceProvider.GetRequiredService<PeopleService>();
+        var (admin, _) = await kit.AddPersonAsync("boss", "admin");
+        var refused = await people.DeleteAsync(new Caller(admin, "admin", "boss", Caller.DefaultLanguage, Caller.DefaultTheme, null, Guid.Empty, "", false), other, "192.0.2.7");
+
+        Assert.False(refused.Ok);
+        Assert.Equal([id], await store.IdsOfAsync(other));
+        Assert.True(Directory.Exists(kit.App.Services.GetRequiredService<SiteFolders>().Of(id)));
     }
 
     [Fact]

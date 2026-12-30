@@ -139,9 +139,39 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
         return site;
     }
 
-    /// <summary>The ids of every site of a person (for the clean-up when the person is deleted); the statement names the owner (DATA-03).</summary>
+    /// <summary>The ids of every site of a person; the statement names the owner (DATA-03).</summary>
     public Task<List<Guid>> IdsOfAsync(Guid userId, CancellationToken ct = default) =>
         db.QueryAsync("select id from sites where user_id = $1", r => r.GetGuid(0), ct, userId);
+
+    // one clearing at a time: the call after a delete and the hourly worker may meet
+    private readonly SemaphoreSlim _clearing = new(1, 1);
+
+    /// <summary>
+    /// Clears what the sites of deleted persons left behind (table <c>site_leftovers</c>, written by the database in the transaction of the delete): the route at the proxy is queued for removal, unless a site of that name wants it by now,
+    /// the folder and the kept contents go. Returns how many sites. It can run again after a fault.
+    /// </summary>
+    public async Task<int> ClearLeftoversAsync(CancellationToken ct = default)
+    {
+        await _clearing.WaitAsync(ct);
+        try
+        {
+            var left = await db.QueryAsync("select site_id, name, routed, contents from site_leftovers", r => (Id: r.GetGuid(0), Name: r.GetString(1), Routed: r.GetBoolean(2), Contents: r.GetFieldValue<byte[][]>(3)), ct);
+            if (left.Count == 0) return 0;
+            var domain = await routes.DomainAsync(ct);
+            foreach (var site in left)
+            {
+                if (site.Routed && RouteHosts.Of(site.Name, domain) is { } host)
+                    await db.ExecAsync("insert into route_removals (host) select $1 where not exists (select 1 from sites where name = $2 and deleted_at is null and route_want = 'present') on conflict (host) do nothing", ct, host, site.Name);
+                folders.Delete(site.Id);
+                await versions.CollectAsync(site.Contents, ct);
+                await db.ExecAsync("delete from site_leftovers where site_id = $1", ct, site.Id);
+            }
+            directory.Invalidate();
+            signal.Wake();
+            return left.Count;
+        }
+        finally { _clearing.Release(); }
+    }
 
     /// <summary>
     /// Puts a site of the person in the bin, in the caller's transaction: a draft without route or preview from now on, found by no list, page, tool or public address (every read says <c>deleted_at is null</c>); its files and states stay.
@@ -183,7 +213,7 @@ public sealed class SiteStore(NpgsqlDataSource db, SiteFolders folders, Pages.Se
     }
 
     /// <summary>
-    /// Deletes the site, its folder and its states for good, at a time when no change of its files is running (the end of the bin, and a deleted person). A route the site had at the proxy is queued for removal.
+    /// Deletes the site, its folder and its states for good, at a time when no change of its files is running (the end of the bin). A route the site had at the proxy is queued for removal.
     /// With <paramref name="archivedBefore"/> only a site that went into the bin until then (one restored meanwhile stays).
     /// </summary>
     public Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken ct = default, DateTimeOffset? archivedBefore = null) =>
