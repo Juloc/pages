@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.1)
 
+- Whoever loses access loses it here at once: keys, links and what still runs
 - A person's websites are removed only once the person is really deleted
 - Several accounts on one computer: switch between them from the desk; every app shows only the person at the desk
 - A page no longer fails now and then right after somebody clicked on; the newest shared parts
