@@ -147,13 +147,19 @@ public sealed partial class PipelineTests
         }
 
         var site = (await Ask("create_site", new { name = "blog" })).GetProperty("id").GetGuid();
-        var renamed = await Ask("rename_site", new { id = site, name = "journal" });
-        Assert.Equal("blog", renamed.GetProperty("previousName").GetString());
+        // what changes a public address or opens a way in from outside asks every time, also when the person freed it
+        async Task Asks(string tool, object arguments)
+        {
+            var r = await Tool(token, tool, arguments);
+            Assert.True(r.IsError, tool);
+            Assert.Contains("approval_needed", r.Text);
+        }
+        await Asks("rename_site", new { id = site, name = "journal" });
+        Assert.Equal("blog", Ok(await Run(Svc<RenameSite>(), new RenameRequest(site, "journal"))).PreviousName);
         await Publish(site);
         await Pump();
-        await Ask("ask_route_again", new { id = site });
-        var link = await Ask("create_preview_link", new { id = site });
-        Assert.StartsWith("https://preview.example.com/_preview/", link.GetProperty("url").GetString());
+        await Asks("ask_route_again", new { id = site });
+        await Asks("create_preview_link", new { id = site });
         await Ask("test_proxy", new { });
         Assert.Equal("draft", (await Ask("unpublish_site", new { id = site })).GetProperty("state").GetString());
         await Ask("read_site", new { id = site });
