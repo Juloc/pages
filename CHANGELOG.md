@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased (1.0.1)
 
+- The icon of the app is the family's picture everywhere, and the bar over its window has the page's colour (base 2.0.1-dev.192)
 - Whoever loses access loses it here at once: keys, links and what still runs
 - A person's websites are removed only once the person is really deleted
 - Several accounts on one computer: switch between them from the desk; every app shows only the person at the desk
